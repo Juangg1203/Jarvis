@@ -70,7 +70,7 @@ def test_conversa_con_herramienta_y_voz(monkeypatch):
     # la segunda llamada devuelve la firma del modelo y el resultado de la herramienta
     segunda = llamadas[1]["contents"]
     assert segunda[1]["parts"][0]["thoughtSignature"] == "abc"
-    assert segunda[2]["parts"][0]["functionResponse"]["response"]["resultado"] == "Volumen al 30 %."
+    assert segunda[2]["parts"][0]["functionResponse"]["response"]["resultado"] == "[RESULTADO: completada] Volumen al 30 %."
     assert "Eres Jarvis" in llamadas[0]["systemInstruction"]["parts"][0]["text"]
 
 

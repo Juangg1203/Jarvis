@@ -13,6 +13,7 @@ import urllib.request
 from . import ajustes, config
 from .gemini import BUSCAR_INTERNET, ConversadorGemini, ErrorGemini, Frases
 from .ia import HERRAMIENTAS
+from .nucleo import tareas, tiempos
 
 BASE = "http://127.0.0.1:11434"
 MANTENER = "60m"  # el modelo se queda en memoria una hora: así no tarda en "despertar" en cada pregunta
@@ -30,7 +31,10 @@ El texto viene de un reconocedor de voz y puede tener errores: entiende la inten
 Usa las herramientas solo cuando haga falta (recordar_dato si te cuenta algo personal que valga la pena \
 guardar). Para charlar, responde directo. \
 Nunca envíes mensajes ni correos: solo los dejas listos. Si te piden un documento, usa redactar_documento; \
-nunca digas que creaste o abriste algo si no usaste una herramienta."""
+nunca digas que creaste o abriste algo si no usaste una herramienta. Nunca escribas acciones entre corchetes \
+(como «[Tocando música]»): si no usaste una herramienta, no ocurrió. Si no entiendes lo que te piden, pregunta \
+en una frase corta. Cada resultado de herramienta empieza con su estado real (completada, pendiente o falló): \
+dilo tal cual."""
 
 
 _LIGERO = {}
@@ -194,6 +198,7 @@ class ConversadorOllama(ConversadorGemini):
         texto, llamadas = "", []
         with self._chat(cuerpo) as r:
             for linea in r:
+                tareas.comprobar()  # si lo cancelaste, Ollama deja de escribir aquí mismo
                 if not linea.strip():
                     continue
                 datos = json.loads(linea)
@@ -209,7 +214,9 @@ class ConversadorOllama(ConversadorGemini):
     def _conversar(self, al_texto, al_frase, al_expresion, al_resultados):
         total = ""
         for _ in range(4):
+            t0 = time.monotonic()
             texto, llamadas, dicho = self._ronda(None, al_texto, al_frase, al_expresion, total)
+            tiempos.sumar("seleccion" if llamadas else "respuesta", time.monotonic() - t0)
             total += dicho
             mensaje = {"role": "assistant", "content": texto}
             if llamadas:
@@ -226,10 +233,7 @@ class ConversadorOllama(ConversadorGemini):
                     except ValueError:
                         args = {}
                 try:
-                    r = self._ejecutar(f.get("name", ""), args)
-                    if r.resultados:
-                        al_resultados(r.resultados)
-                    resultado = self._texto_resultado(r)
+                    resultado, _ = self._usar(f.get("name", ""), args, al_resultados)
                 except Exception as e:
                     resultado = f"Error: {e}"
                 self.historial.append({"role": "tool", "content": resultado, "tool_name": f.get("name", "")})

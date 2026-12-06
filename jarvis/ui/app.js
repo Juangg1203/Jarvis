@@ -9,6 +9,9 @@
     esperando:  { cara: "normal",      pista: "Mantén presionado para hablar · o di «Jarvis»", cabecera: "En línea" },
     escuchando: { cara: "sorprendido", pista: "Te escucho…",                      cabecera: "Escuchando" },
     pensando:   { cara: "pensando",    pista: "Pensando…",                        cabecera: "Procesando" },
+    razonando:  { cara: "pensando",    pista: "Razonando… (di «detente» para parar)", cabecera: "Razonando" },
+    ejecutando: { cara: "pensando",    pista: "Ejecutando…",                      cabecera: "Ejecutando" },
+    error:      { cara: "preocupado",  pista: "Algo falló",                       cabecera: "Error" },
     hablando:   { cara: "riendo",      pista: "Presiona el micrófono para interrumpir", cabecera: "Hablando" },
     dormido:    { cara: "dormido",     pista: "Durmiendo. Di «Jarvis» para despertarme", cabecera: "Dormido" },
     sin_voz:    { cara: "triste",      pista: "Micrófono no disponible: escríbeme", cabecera: "Solo texto" },
@@ -215,7 +218,8 @@
     const panel = $("sistema"), libre = panel && panel.offsetWidth ? panel.offsetLeft + panel.offsetWidth + R * 1.35 : 0;
     const cx = Math.min(Math.max(OW * 0.5, libre), OW - R * 1.5) + actualY * 1.6, baseY = util * 0.43 + R * 1.62;
     const cy = util * 0.43 + Math.sin(t * 1.1) * R * 0.035 - actualX * 1.2 - n * R * 0.04;
-    const velAnillos = estado === "pensando" ? 3 : estado === "dormido" ? 0.25 : 1 + n * 1.5;
+    const velAnillos = estado === "ejecutando" ? 4.5 : estado === "razonando" ? 2.2 : estado === "pensando" ? 3
+      : estado === "dormido" ? 0.25 : 1 + n * 1.5;
     const enEscucha = estado === "escuchando";
     modoOnda += ((enEscucha ? 1 : 0) - modoOnda) * 0.1;
     mezclaCara = Math.min(1, mezclaCara + 0.08);
@@ -226,7 +230,8 @@
     ctx.globalCompositeOperation = "lighter";
     // halo
     const halo = ctx.createRadialGradient(cx, cy, R * 0.6, cx, cy, R * 2.3);
-    const tinte = enEscucha ? [52, 211, 153] : estado === "pensando" ? [167, 139, 250] : col;
+    const tinte = errorHasta > t ? [255, 90, 110] : enEscucha ? [52, 211, 153]
+      : estado === "pensando" || estado === "razonando" ? [167, 139, 250] : estado === "ejecutando" ? [251, 191, 36] : col;
     halo.addColorStop(0, rgba(tinte, 0.22 + n * 0.25)); halo.addColorStop(1, rgba(tinte, 0));
     ctx.fillStyle = halo; ctx.fillRect(0, 0, OW, OH);
 
@@ -400,6 +405,28 @@
     });
   }
 
+  // ---------- acciones reales del núcleo (pedida → iniciada → completada / pendiente / falló) ----------
+  const ICONO_ACCION = { pedida: "•", iniciada: "⏳", completada: "✓", pendiente: "⏸", fallida: "✗", cancelada: "⏹" };
+  const NOMBRE_ESTADO = { pedida: "pedida", iniciada: "en curso", completada: "hecha", pendiente: "espera tu «sí»",
+    fallida: "falló", cancelada: "cancelada" };
+  let filaAcciones = null;
+  function mostrarAccion(a) {
+    if (!a || !a.herramienta) return;
+    let chip = chat.querySelector('.accion[data-id="' + a.id + '"]');
+    if (!chip) {
+      if (!filaAcciones || !filaAcciones.isConnected) {
+        filaAcciones = document.createElement("div"); filaAcciones.className = "acciones-msg"; chat.appendChild(filaAcciones);
+      }
+      chip = document.createElement("span"); chip.dataset.id = a.id; filaAcciones.appendChild(chip);
+    }
+    chip.className = "accion " + a.estado;
+    chip.textContent = (ICONO_ACCION[a.estado] || "•") + " " + a.herramienta.replace(/_/g, " ") + " · " + (NOMBRE_ESTADO[a.estado] || a.estado)
+      + (a.verificada === true ? " (comprobado)" : "");
+    chip.title = (a.resultado || "") + (a.segundos !== undefined ? "  ·  " + a.segundos + " s" : "");
+    chat.scrollTop = chat.scrollHeight;
+  }
+  let errorHasta = 0;
+
   let expresionRespuesta = null;
   window.jarvis = {
     nivel(n) { nivelObjetivo = n; },
@@ -418,7 +445,14 @@
       }
       if (d.expresion) { expresionRespuesta = d.expresion; if (estado === "hablando") ponerCara(d.expresion); }
       if (d.parcial) pista.textContent = "«" + d.parcial + "»";
-      if (d.orden) { mensaje(d.orden, "yo"); burbujaViva = null; lista.innerHTML = ""; }
+      if (d.orden) { mensaje(d.orden, "yo"); burbujaViva = null; filaAcciones = null; lista.innerHTML = ""; }
+      if (d.accion) mostrarAccion(d.accion);
+      if (d.error) { errorHasta = t + 3; document.body.classList.add("con-error"); setTimeout(() => document.body.classList.remove("con-error"), 3000); }
+      if (d.tareas_activas !== undefined) {
+        const ins = $("insigniaTareas");
+        ins.hidden = !d.tareas_activas; ins.textContent = d.tareas_activas;
+        $("btnDetener").classList.toggle("ocupado", !!d.tareas_activas);
+      }
       if (d.respuesta_parcial !== undefined) {
         if (!burbujaViva) { burbujaViva = mensaje("", "jarvis"); burbujaViva.classList.add("escribiendo"); }
         burbujaViva.textContent = d.respuesta_parcial;
@@ -526,6 +560,7 @@
   }
   setInterval(leerSistema, 3000);
   $("btnOcultar").onclick = () => api() && api().ocultar();
+  $("btnDetener").onclick = () => api() && api().detener_todo && api().detener_todo();
   $("btnVigilar").onclick = async () => {
     if (!api() || !api().vigilancia) return;
     const activa = await api().vigilancia();

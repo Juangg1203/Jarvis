@@ -1,5 +1,11 @@
 # Jarvis 🐒
 
+> **Jarvis 2.0 · v8.0 (fases 1 a 3):** nuevo núcleo central con cola de tareas (puedes hablarle mientras
+> trabaja), botón de emergencia ⏹ (o di «detente»), estados reales del orbe, fichas con cada acción y su estado
+> real, y cronómetro por etapa («¿cuánto tardas?» o `scripts\informe_tiempos.py`).
+> Detalles en [docs/jarvis2-fases-1-3.md](docs/jarvis2-fases-1-3.md).
+
+
 Asistente personal para tu portátil con Windows. Te escucha por voz, te responde con una voz
 masculina natural y tiene el avatar del mono holográfico de tu diseño en una escena 3D que se
 mueve con su voz y cambia de expresión según lo que está haciendo.
