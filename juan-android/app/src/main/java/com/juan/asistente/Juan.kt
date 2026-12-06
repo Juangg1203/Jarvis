@@ -6,6 +6,7 @@ import android.os.Handler
 import android.os.Looper
 import android.telephony.PhoneStateListener
 import android.telephony.TelephonyManager
+import juan.nucleo.Conversacion
 import juan.nucleo.Interprete
 import juan.nucleo.Orden
 
@@ -28,6 +29,8 @@ object Juan {
     lateinit var ajustes: Ajustes
         private set
     lateinit var telefono: Telefono
+        private set
+    lateinit var ia: IaLocal
         private set
     private lateinit var ctx: Context
     private lateinit var oido: Oido
@@ -59,6 +62,7 @@ object Juan {
         ctx = context.applicationContext
         ajustes = Ajustes(ctx)
         telefono = Telefono(ctx)
+        ia = IaLocal(ctx)
         habla = Habla(ctx, ajustes).apply {
             alEmpezar = { hilo.post { hablando = true; oido.pausar(true); cambiar(Estado.HABLANDO) } }
             alTerminar = {
@@ -76,6 +80,7 @@ object Juan {
         }
         vigilarLlamadas()
         cargarOido()
+        if (ia.estado() == IaLocal.Estado.DESCARGANDO) vigilarDescarga()
     }
 
     fun cargarOido() {
@@ -174,9 +179,57 @@ object Juan {
         val r = when {
             orden == Orden.Si && p != null -> p.accion()
             orden == Orden.No && p != null -> Respuesta("Vale, no lo hago.")
+            orden == Orden.Si || orden == Orden.No -> Respuesta(Conversacion.responder(texto) ?: "Vale.")
+            orden is Orden.Desconocido -> conversar(texto) ?: return
             else -> telefono.ejecutar(orden)
         }
         responder(r)
+    }
+
+    /**
+     * No era una orden: charla. Primero respuestas rápidas, luego apps nombradas,
+     * y si está descargado, el cerebro de IA dentro del celular.
+     * Devuelve null si la respuesta llegará más tarde (la IA está pensando).
+     */
+    private fun conversar(texto: String): Respuesta? {
+        Conversacion.responder(texto)?.let { return Respuesta(it) }
+        telefono.adivinarApp(texto)?.let { return it }
+        if (ia.estado() == IaLocal.Estado.LISTO) {
+            pantalla?.mostrarRespuesta(Respuesta("Pensando…"))
+            ia.preguntar(texto) { resp ->
+                responder(Respuesta(resp ?: "Se me trabó el cerebro (${ia.ultimoError ?: "error"}). Intenta otra vez."))
+            }
+            return null
+        }
+        return Respuesta(Conversacion.noEntendi(texto, hayIa = false))
+    }
+
+    /** Descarga el cerebro de conversación y avisa cuando esté listo. */
+    fun descargarIa(soloWifi: Boolean) {
+        ia.descargar(soloWifi)
+        vigilarDescarga()
+    }
+
+    private var vigilando = false
+
+    private fun vigilarDescarga() {
+        if (vigilando) return
+        vigilando = true
+        hilo.postDelayed(object : Runnable {
+            override fun run() {
+                val e = ia.estado()
+                if (e != IaLocal.Estado.DESCARGANDO) vigilando = false
+                when (e) {
+                    IaLocal.Estado.DESCARGANDO -> {
+                        pantalla?.mostrarOido("Descargando cerebro de conversación: ${ia.progreso()} %")
+                        hilo.postDelayed(this, 3000)
+                    }
+                    IaLocal.Estado.LISTO -> responder(Respuesta("¡Ya tengo mi cerebro de conversación! Ahora puedes hablarme de lo que quieras."))
+                    IaLocal.Estado.ERROR -> responder(Respuesta("No pude descargar el cerebro: ${ia.ultimoError}. Inténtalo otra vez en ⚙️ Ajustes."))
+                    IaLocal.Estado.NO_DESCARGADO -> pantalla?.mostrarOido("")
+                }
+            }
+        }, 2000)
     }
 
     private fun responder(r: Respuesta) {

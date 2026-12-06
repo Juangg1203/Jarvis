@@ -99,3 +99,28 @@ class InterpreteTest {
         assertNull(Texto.mejorCoincidencia("zzz", listOf("YouTube", "Spotify")) { it })
     }
 }
+
+class LibreTest {
+    private fun o(t: String) = Interprete.interpretar(t)
+
+    @Test fun frasesLibres() {
+        assertEquals(AbrirApp("whatsapp"), o("quiero abrir whatsapp"))
+        assertEquals(AbrirApp("calculadora"), o("bueno juan me podrías abrir la calculadora por favor"))
+        assertEquals(Llamar("mama"), o("quiero hablar con mi mamá"))
+        assertEquals(Llamar("pedro"), o("me puedes llamar a pedro"))
+        assertEquals(BuscarArchivo("", TipoArchivo.FOTO), o("quiero ver mis fotos"))
+        assertEquals(AbrirApp("spotify"), o("pon spotify"))
+        assertEquals(Alarma(6, 0), o("necesito que me pongas una alarma a las seis"))
+    }
+
+    @Test fun charla() {
+        assertTrue(o("Hola Juan") is Desconocido)
+        kotlin.test.assertNotNull(Conversacion.responder("Hola Juan"))
+        kotlin.test.assertNotNull(Conversacion.responder("buenos días juan"))
+        kotlin.test.assertNotNull(Conversacion.responder("¿cómo estás?"))
+        kotlin.test.assertNotNull(Conversacion.responder("cuéntame un chiste"))
+        kotlin.test.assertNotNull(Conversacion.responder("muchas gracias"))
+        kotlin.test.assertNotNull(Conversacion.responder("quién eres"))
+        assertNull(Conversacion.responder("explícame la fotosíntesis"))
+    }
+}

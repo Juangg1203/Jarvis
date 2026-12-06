@@ -14,7 +14,7 @@ android {
         minSdk = 26
         targetSdk = 34
         versionCode = (System.getenv("JUAN_VERSION_CODE") ?: "1").toInt()
-        versionName = "1.0"
+        versionName = "1.1"
         // El Honor 8X (y casi todos los celulares desde 2017) son de 64 bits.
         ndk { abiFilters += listOf("arm64-v8a") }
     }
@@ -56,4 +56,6 @@ dependencies {
     // Reconocimiento de voz sin internet (Vosk) — gratis y local.
     implementation("com.alphacephei:vosk-android:0.3.47@aar")
     implementation("net.java.dev.jna:jna:5.13.0@aar")
+    // IA pequeña dentro del teléfono para conversar (opcional, se descarga aparte).
+    implementation("com.google.mediapipe:tasks-genai:0.10.24")
 }

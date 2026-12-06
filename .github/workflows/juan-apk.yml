@@ -35,6 +35,14 @@ jobs:
           echo "es-0.42" > app/src/main/assets/model-es/uuid
           du -sh app/src/main/assets/model-es
 
+      - name: Comprobar que el cerebro de conversación se puede descargar
+        run: |
+          curl -sIL -o /dev/null -w "HTTP %{http_code}, %{size_download} bytes, url final: %{url_effective}\n" \
+            "https://huggingface.co/litert-community/Qwen2.5-0.5B-Instruct/resolve/main/Qwen2.5-0.5B-Instruct_multi-prefill-seq_q8_ekv1280.task"
+          curl -sIL "https://huggingface.co/litert-community/Qwen2.5-0.5B-Instruct/resolve/main/Qwen2.5-0.5B-Instruct_multi-prefill-seq_q8_ekv1280.task" | grep -i -E "^(HTTP|content-length)" | tail -2
+          code=$(curl -sIL -o /dev/null -w "%{http_code}" "https://huggingface.co/litert-community/Qwen2.5-0.5B-Instruct/resolve/main/Qwen2.5-0.5B-Instruct_multi-prefill-seq_q8_ekv1280.task")
+          test "$code" = "200"
+
       - name: Firma (opcional, secreto JUAN_KEYSTORE_B64)
         env:
           KS: ${{ secrets.JUAN_KEYSTORE_B64 }}
@@ -52,7 +60,7 @@ jobs:
           chmod +x gradlew
           ./gradlew --no-daemon :nucleo:test :app:assembleRelease
           mkdir -p salida
-          cp app/build/outputs/apk/release/app-release.apk "salida/Juan-v1.0-${{ github.run_number }}.apk"
+          cp app/build/outputs/apk/release/app-release.apk "salida/Juan-v1.1-${{ github.run_number }}.apk"
           ls -la salida
 
       - uses: actions/upload-artifact@v4
@@ -64,7 +72,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "juan-v1.0-${{ github.run_number }}" salida/*.apk \
+          gh release create "juan-v1.1-${{ github.run_number }}" salida/*.apk \
             --prerelease --target "${{ github.sha }}" \
-            --title "Juan (app Android) v1.0 compilación ${{ github.run_number }}" \
+            --title "Juan (app Android) v1.1 compilación ${{ github.run_number }}" \
             --notes "APK de la app Juan para el celular. Descárgalo en el teléfono e instálalo."

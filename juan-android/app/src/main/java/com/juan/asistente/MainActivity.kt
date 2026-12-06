@@ -209,6 +209,50 @@ class MainActivity : AppCompatActivity(), Pantalla {
             gravity = Gravity.START or Gravity.CENTER_VERTICAL
             setOnClickListener { accion() }
         }
+        // --- Cerebro de conversación (IA dentro del celular) ---
+        caja.addView(etiqueta("Conversar de todo (IA dentro del celular, gratis y privada)"))
+        val estadoIa = TextView(this).apply {
+            textSize = 14f
+            setTextColor(ContextCompat.getColor(context, R.color.texto))
+        }
+        caja.addView(estadoIa)
+        val wifi = SwitchCompat(this).apply {
+            text = "Descargar solo con wifi"
+            isChecked = true
+            setTextColor(ContextCompat.getColor(context, R.color.texto))
+        }
+        val botonIa = Button(this).apply { isAllCaps = false }
+        fun pintarIa() {
+            when (Juan.ia.estado()) {
+                IaLocal.Estado.NO_DESCARGADO, IaLocal.Estado.ERROR -> {
+                    estadoIa.text = (Juan.ia.ultimoError?.let { "⚠️ $it\n" } ?: "") +
+                        "No descargado. Pesa unos ${IaLocal.TAMANO_MB} MB, se baja una sola vez y luego funciona sin internet."
+                    botonIa.text = "Descargar cerebro de conversación"
+                    botonIa.setOnClickListener {
+                        Juan.descargarIa(wifi.isChecked)
+                        respuesta.text = "Descargando el cerebro. Te aviso cuando esté listo."
+                        pintarIa()
+                    }
+                    wifi.visibility = View.VISIBLE
+                }
+                IaLocal.Estado.DESCARGANDO -> {
+                    estadoIa.text = "Descargando… ${Juan.ia.progreso()} %"
+                    botonIa.text = "Cancelar descarga"
+                    botonIa.setOnClickListener { Juan.ia.cancelar(); pintarIa() }
+                    wifi.visibility = View.GONE
+                }
+                IaLocal.Estado.LISTO -> {
+                    estadoIa.text = "✓ Listo. Puedo conversar contigo de lo que quieras, sin internet."
+                    botonIa.text = "Borrar cerebro (libera ${IaLocal.TAMANO_MB} MB)"
+                    botonIa.setOnClickListener { Juan.ia.borrar(); estadoIa.postDelayed({ pintarIa() }, 500) }
+                    wifi.visibility = View.GONE
+                }
+            }
+        }
+        pintarIa()
+        caja.addView(wifi)
+        caja.addView(botonIa)
+
         caja.addView(etiqueta("Permisos extra (para que funcione con la app cerrada)"))
         caja.addView(boton("Permitir abrir apps desde segundo plano") {
             startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))

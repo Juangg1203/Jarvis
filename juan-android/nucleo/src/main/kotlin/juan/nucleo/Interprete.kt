@@ -39,8 +39,10 @@ object Interprete {
         "guatsap", "wats", "whatsap", "wasapp", "guasapp",
     )
     private val cortesia = Regex(
-        "^(oye |hey |ey |juan |por favor |porfa |porfavor |puedes |podrias |me puedes |me podrias |" +
-            "quiero que |necesito que |quisiera que |ayudame a |hazme el favor de |me haces el favor de )+"
+        "^(oye |hey |ey |juan |jarvis |por favor |porfa |porfavor |bueno |mira |este |eh |a ver |ya |y |entonces |" +
+            "puedes |podrias |me puedes |me podrias |puedes por favor |quiero que |necesito que |quisiera que |" +
+            "ayudame a |hazme el favor de |me haces el favor de |me haces el favor y |seria posible |" +
+            "quiero |quisiera |me gustaria |necesito |vamos a |voy a |tienes que |debes |dale |rapido )+"
     )
     private val cortesiaFinal = Regex("( por favor| porfa| porfavor| gracias| ya| ahora)+$")
 
@@ -121,7 +123,8 @@ object Interprete {
         ajuste(n)?.let { return Orden.Ajuste(it, if (apagar) false else if (encender) true else null) }
 
         // --- Llamadas ---
-        Regex("^(llama|llamar|llamame|llamale|marca|marcale|marcar|haz una llamada|hazme una llamada|quiero llamar)( a| al| a la)? (.+)$")
+        Regex("^(llama|llamar|llamame|llamale|llamarle|marca|marcale|marcar|marcarle|haz una llamada|hazme una llamada|hacer una llamada|" +
+            "hablar por telefono con|hablar con|comunicame con|comunicarme con|contactar a|timbrale|timbrar)( a| al| a la)? (.+)$")
             .find(n)?.let { m -> return Orden.Llamar(limpiarDestino(m.groupValues[3])) }
 
         // --- Mensajes ---
@@ -142,7 +145,7 @@ object Interprete {
                 val q = m.groupValues[5].trim()
                 if (q.isNotEmpty()) return Orden.BorrarArchivo(q, tipoArchivo)
             }
-        Regex("^(busca|buscar|buscame|encuentra|encuentrame|muestrame|ensename|donde esta|donde estan|abre|abreme) (el |la |los |las |mi |mis |un |una )?(ultimas |ultimos )?(archivos|archivo|documentos|documento|fotos|foto|imagenes|imagen|videos|video|canciones|cancion|musica|audios|audio|pdfs|pdf)\\b( que se llama| llamado| llamada| de| del| sobre| con)? ?(.*)$")
+        Regex("^(busca|buscar|buscame|encuentra|encuentrame|encontrar|muestrame|mostrar|ensename|ver|mirar|donde esta|donde estan|abre|abreme|abrir) (el |la |los |las |mi |mis |un |una )?(ultimas |ultimos )?(archivos|archivo|documentos|documento|fotos|foto|imagenes|imagen|videos|video|canciones|cancion|musica|audios|audio|pdfs|pdf)\\b( que se llama| llamado| llamada| de| del| sobre| con)? ?(.*)$")
             .find(n)?.let { m ->
                 val q = m.groupValues[6].trim().removePrefix("el ").removePrefix("la ")
                 return Orden.BuscarArchivo(if (q in setOf("hoy", "recientes", "nuevas", "nuevos")) "" else q, tipoArchivo)
@@ -157,7 +160,8 @@ object Interprete {
         Regex("^(busca|buscame) en (el )?youtube (.+)$").find(n)?.let { return Orden.YouTube(it.groupValues[3]) }
 
         // --- Abrir apps ---
-        Regex("^(abre|abrir|abreme|inicia|iniciar|ejecuta|lanza|entra a|entra en|entrar a|ve a|vamos a|muestrame) (la app de |la aplicacion de |la app |la aplicacion |el app |el |la |los |las |mi |mis )?(.+)$")
+        Regex("^(abre|abrir|abreme|abrirme|inicia|iniciar|ejecuta|ejecutar|lanza|entra a|entra en|entrar a|entrar en|ve a|ir a|" +
+            "muestrame|mostrar|pon|ponme|poner|ver|usar|utilizar|prende|enciende|activa|arranca|carga) (la app de |la aplicacion de |la app |la aplicacion |el app |el |la |los |las |mi |mis )?(.+)$")
             .find(n)?.let { return Orden.AbrirApp(it.groupValues[3].trim()) }
 
         return Orden.Desconocido(texto)

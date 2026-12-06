@@ -84,8 +84,8 @@ class Telefono(private val ctx: Context) {
             Orden.Fecha -> Respuesta("Hoy es " + SimpleDateFormat("EEEE d 'de' MMMM 'de' yyyy", Locale("es")).format(Date()))
             Orden.Bateria -> bateria()
             Orden.Ayuda -> ayuda()
-            Orden.Si, Orden.No -> Respuesta("No tengo nada pendiente.")
-            is Orden.Desconocido -> Respuesta("No entendí «${o.texto}». Di «ayuda» para ver lo que sé hacer.")
+            Orden.Si, Orden.No -> Respuesta("Vale.")
+            is Orden.Desconocido -> Respuesta("No entendí «${o.texto}».")
         }
     } catch (e: SecurityException) {
         Respuesta("Me falta un permiso para eso. Revísalo en los ajustes de Juan.")
@@ -148,6 +148,28 @@ class Telefono(private val ctx: Context) {
             .map { App(it.loadLabel(pm).toString(), it.activityInfo.packageName) }
             .filter { it.paquete != ctx.packageName }
             .distinctBy { it.paquete }
+    }
+
+    /**
+     * Para frases sin verbo claro («el guasap», «necesito spotify»): si la frase nombra
+     * una app instalada, la abre. Devuelve null si no hay ninguna.
+     */
+    fun adivinarApp(texto: String): Respuesta? {
+        val n = Texto.normalizar(texto)
+        val palabras = n.split(" ").filter { it.length >= 4 }
+        if (palabras.isEmpty() || n.split(" ").size > 4) return null
+        val lista = apps()
+        val app = lista.firstOrNull { a ->
+            val nombre = Texto.normalizar(a.nombre)
+            nombre.length >= 4 && " $n ".contains(" $nombre ")
+        } ?: palabras.firstNotNullOfOrNull { w ->
+            if (w.length < 5) null else lista.firstOrNull { a ->
+                Texto.normalizar(a.nombre).split(" ").any { it.length >= 5 && Texto.similitud(it, w) >= 0.8 }
+            }
+        } ?: return null
+        val intent = ctx.packageManager.getLaunchIntentForPackage(app.paquete) ?: return null
+        lanzar(intent)
+        return Respuesta("Abriendo ${app.nombre}")
     }
 
     private fun abrirApp(nombre: String): Respuesta {

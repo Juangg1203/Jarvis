@@ -18,6 +18,12 @@ Mismo estilo que Jarvis del PC: fondo oscuro, violeta y orbe dorado.
 
 También puedes tocar el orbe para hablar o escribir abajo.
 
+### Conversar de todo (v1.1)
+- Saludos, chistes, «¿cómo estás?», «¿quién eres?»… funcionan siempre, sin internet.
+- Frases libres: «quiero hablar con mi mamá», «necesito ver mis fotos», «pon spotify».
+- **Cerebro de conversación opcional**: en ⚙️ Ajustes → «Descargar cerebro de conversación». Es una IA pequeña
+  (Qwen2.5 0.5B, Apache 2.0, ~550 MB) que se baja una vez por wifi y luego corre dentro del celular, sin internet.
+
 ## Instalar en el celular
 1. Descarga el APK desde **Releases** del repositorio (el más nuevo que empiece por `juan-v1.0-`).
 2. Ábrelo en el teléfono. Si Android lo pide, permite «Instalar apps desconocidas» para el navegador o Archivos.

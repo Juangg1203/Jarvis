@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- Solo para descargar (una vez) el cerebro de conversación opcional -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <!-- Voz -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- Llamadas y contactos (siempre pide confirmación antes de llamar) -->
