@@ -11,6 +11,38 @@ URL_VOSK = "https://alphacephei.com/vosk/models/vosk-model-small-es-0.42.zip"
 URL_PIPER = "https://huggingface.co/rhasspy/piper-voices/resolve/main/es/es_MX/claude/high/{nombre}"
 
 
+def bajar(url, destino, avance=None, intentos=5):
+    """Descarga con reintentos y sigue donde quedó si la conexión se corta (WinError 10054, wifi inestable...)."""
+    import time
+    destino = Path(destino)
+    for intento in range(1, intentos + 1):
+        ya = destino.stat().st_size if destino.exists() else 0
+        req = urllib.request.Request(url, headers={"User-Agent": "Jarvis-instalador", **({"Range": f"bytes={ya}-"} if ya else {})})
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                sigue = ya and r.status == 206
+                total = int(r.headers.get("Content-Length") or 0) + (ya if sigue else 0)
+                with open(destino, "ab" if sigue else "wb") as f:
+                    hecho = ya if sigue else 0
+                    while True:
+                        trozo = r.read(1 << 16)
+                        if not trozo:
+                            break
+                        f.write(trozo)
+                        hecho += len(trozo)
+                        if avance and total:
+                            avance(hecho, 1, total)
+            if total and destino.stat().st_size < total:
+                raise OSError("descarga incompleta")
+            return
+        except Exception as e:
+            if intento == intentos:
+                raise
+            espera = 3 * intento
+            print(f"\n  La conexión se cortó ({e}). Reintento {intento + 1} de {intentos} en {espera} s...")
+            time.sleep(espera)
+
+
 def progreso(etiqueta):
     def _p(bloques, tam, total):
         if total > 0:
@@ -25,7 +57,7 @@ def descargar_oido():
         return
     destino.parent.mkdir(parents=True, exist_ok=True)
     zip_path = destino.parent / "modelo.zip"
-    urllib.request.urlretrieve(URL_VOSK, zip_path, progreso("Descargando reconocimiento de voz"))
+    bajar(URL_VOSK, zip_path, progreso("Descargando reconocimiento de voz"))
     print("\n  Descomprimiendo...")
     with zipfile.ZipFile(zip_path) as z:
         z.extractall(destino.parent)
@@ -41,8 +73,7 @@ def descargar_voz():
         if destino.exists():
             continue
         tmp = destino.with_suffix(destino.suffix + ".part")
-        urllib.request.urlretrieve(URL_PIPER.format(nombre=nombre) + "?download=true", tmp,
-                                   progreso(f"Descargando la voz de Jarvis ({ext})"))
+        bajar(URL_PIPER.format(nombre=nombre) + "?download=true", tmp, progreso(f"Descargando la voz de Jarvis ({ext})"))
         tmp.rename(destino)
         print()
     print("Voz de Jarvis lista.")
@@ -59,7 +90,7 @@ def descargar_manos():
     destino.parent.mkdir(parents=True, exist_ok=True)
     tmp = destino.with_suffix(".part")
     try:
-        urllib.request.urlretrieve(URL_MANOS, tmp, progreso("Descargando el modelo de manos para los gestos"))
+        bajar(URL_MANOS, tmp, progreso("Descargando el modelo de manos para los gestos"))
         tmp.rename(destino)
         print("\nModelo de gestos listo.")
     except Exception as e:  # los gestos son opcionales
@@ -79,7 +110,7 @@ def descargar_reconocer_voz():
         return
     zip_path = destino.parent / "spk.zip"
     try:
-        urllib.request.urlretrieve(URL_VOCES, zip_path, progreso("Descargando el reconocedor de tu voz"))
+        bajar(URL_VOCES, zip_path, progreso("Descargando el reconocedor de tu voz"))
         with zipfile.ZipFile(zip_path) as z:
             z.extractall(destino.parent)
         print("\nReconocedor de voz listo.")
@@ -98,8 +129,8 @@ def descargar_caras():
             continue
         tmp = destino.with_suffix(".part")
         try:
-            urllib.request.urlretrieve(URL_CARAS.format(carpeta=carpeta, nombre=nombre), tmp,
-                                       progreso(f"Descargando el reconocimiento de caras ({nombre[:14]})"))
+            bajar(URL_CARAS.format(carpeta=carpeta, nombre=nombre), tmp,
+                  progreso(f"Descargando el reconocimiento de caras ({nombre[:14]})"))
             if tmp.stat().st_size < 50_000:  # GitHub devolvió una página en vez del modelo
                 raise OSError("archivo incompleto")
             tmp.rename(destino)
@@ -122,9 +153,38 @@ def descargar_whisper():
         print("  Aviso: sin oído preciso; Jarvis usará el oído normal.")
 
 
+def copiar_de_version_anterior():
+    """Si ya tenías Jarvis en Documentos, reutiliza sus modelos en vez de descargarlos otra vez."""
+    import shutil
+    destino = config.RAIZ / "modelos"
+    candidatos = [Path.home() / d / sub / "Jarvis" / "modelos"
+                  for d in ("OneDrive/Documentos", "OneDrive/Documents", "Documentos", "Documents", "Downloads", "Descargas")
+                  for sub in ("Jarvis-v2", "Jarvis", ".")]
+    for origen in candidatos:
+        try:
+            if not origen.is_dir() or origen.resolve() == destino.resolve():
+                continue
+        except OSError:
+            continue
+        copiados = 0
+        for item in origen.iterdir():
+            if item.suffix == ".part" or (destino / item.name).exists():
+                continue
+            destino.mkdir(parents=True, exist_ok=True)
+            (shutil.copytree if item.is_dir() else shutil.copy2)(item, destino / item.name)
+            copiados += 1
+        if copiados:
+            print(f"Reutilicé {copiados} modelo(s) de tu Jarvis anterior ({origen.parent}).")
+
+
 if __name__ == "__main__":
+    copiar_de_version_anterior()
     descargar_oido()
-    descargar_voz()
+    try:
+        descargar_voz()
+    except Exception as e:  # sin Piper, Jarvis habla con la voz de Windows: no se detiene la instalación
+        print(f"\nAviso: no se pudo descargar la voz de Jarvis ({e}). Usará la voz de Windows por ahora; "
+              "vuelve a ejecutar instalar.bat más tarde para intentarlo de nuevo.")
     descargar_manos()
     descargar_reconocer_voz()
     descargar_caras()
