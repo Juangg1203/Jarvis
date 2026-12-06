@@ -169,6 +169,16 @@
             <code id="direccion"></code>
             <button type="button" id="btnCodigo" class="enlace">Cambiar código (desvincula los celulares)</button></div>
         </div>
+        <div class="fuera" id="fueraCaja" hidden>
+          <h4>🌍 Fuera de casa</h4>
+          <small id="fueraEstado"></small>
+          <div class="qr" id="fueraQrCaja" hidden>
+            <div id="fueraQr"></div>
+            <div><small>Escanéalo con el celular conectado a Tailscale. Funciona desde cualquier lugar mientras el PC esté encendido.</small>
+              <code id="fueraDireccion"></code></div>
+          </div>
+          <div class="chips"><button type="button" id="btnFuera" hidden>🔒 Activar con candado (HTTPS)</button></div>
+        </div>
       </section>
       <div class="botones">
         <button type="button" id="btnNueva">Nueva conversación</button>

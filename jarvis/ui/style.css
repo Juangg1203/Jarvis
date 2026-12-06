@@ -353,3 +353,5 @@ body[data-estado="error"], body.con-error { --estado: var(--alerta); }
 .accion.completada { border-color: #34d399; color: #a7f3d0; }
 .accion.pendiente { border-color: #fb923c; color: #fed7aa; }
 .accion.fallida, .accion.cancelada { border-color: var(--alerta); color: #fecdd3; }
+.fuera { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--borde-fuerte); }
+.fuera h4 { margin: 0 0 4px; font-size: 13px; }

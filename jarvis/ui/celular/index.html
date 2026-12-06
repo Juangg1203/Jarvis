@@ -3,76 +3,106 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0b0a2a">
+  <meta name="theme-color" content="#14061f">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/icono.png">
   <link rel="apple-touch-icon" href="/icono.png">
   <title>Jarvis</title>
   <style>
-    :root { --c1: #22d3ee; --c2: #8b5cf6; --c3: #ec4899; --c4: #f59e0b; --texto: #e6f1ff; --tenue: #8fa3c7; --fondo: #060318; }
-    * { box-sizing: border-box; }
+    /* Identidad de Jarvis: fondo morado oscuro, orbe con luz dorada y naranja, bordes luminosos */
+    :root { --oro: #ffb84d; --naranja: #fb923c; --violeta: #a78bfa; --rosa: #ec4899; --texto: #f5ecff; --tenue: #b7a6cf;
+      --borde: rgba(255, 184, 77, .28); --vidrio: rgba(30, 12, 48, .62); --alerta: #ff5a6e; }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     html, body { margin: 0; height: 100%; color: var(--texto); font-family: system-ui, "Segoe UI", Roboto, sans-serif; }
-    body { background: radial-gradient(ellipse 120% 60% at 50% 0%, #1b1453 0%, #0a0b2e 45%, var(--fondo) 85%);
-      display: flex; flex-direction: column; padding: env(safe-area-inset-top) 16px env(safe-area-inset-bottom); }
-    header { display: flex; align-items: center; gap: 12px; padding: 14px 0 10px; }
-    .avatar { position: relative; width: 64px; height: 64px; flex: none; border-radius: 50%; padding: 2px;
-      background: conic-gradient(from 0deg, var(--c1), var(--c2), var(--c3), var(--c4), var(--c1)); animation: girar 8s linear infinite; }
-    .avatar img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; background: #050818; display: block;
-      animation: contragirar 8s linear infinite; }
-    body.pensando .avatar { animation-duration: 1.5s; } body.pensando .avatar img { animation-duration: 1.5s; }
-    h1 { margin: 0; font-size: 18px; letter-spacing: 3px; background: linear-gradient(90deg, var(--c1), var(--c2), var(--c3));
-      -webkit-background-clip: text; background-clip: text; color: transparent; }
-    #estado { font-size: 12.5px; color: var(--tenue); }
+    body { background: radial-gradient(ellipse 130% 70% at 50% 18%, #3b1250 0%, #1c0a2e 48%, #0b0414 100%);
+      display: flex; flex-direction: column; padding: env(safe-area-inset-top) 14px env(safe-area-inset-bottom); overflow: hidden; }
+    header { display: flex; align-items: center; gap: 10px; padding: 12px 0 4px; }
+    .logo { width: 34px; height: 34px; border-radius: 50%; flex: none; border: 2px solid var(--oro);
+      background: radial-gradient(circle at 40% 35%, #4a2160, #12061c 70%); box-shadow: 0 0 12px rgba(255,184,77,.55); }
+    h1 { margin: 0; font-size: 16px; letter-spacing: 5px; font-weight: 700; }
+    #estado { font-size: 12px; color: var(--tenue); }
     #estado::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px;
       background: #34d399; box-shadow: 0 0 8px #34d399; vertical-align: 1px; }
-    body.sin-conexion #estado::before { background: #f43f5e; box-shadow: 0 0 8px #f43f5e; }
-    .voz { margin-left: auto; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--tenue); }
+    body.sin-conexion #estado::before { background: var(--alerta); box-shadow: 0 0 8px var(--alerta); }
+    .botones { margin-left: auto; display: flex; gap: 6px; }
+    .icono { position: relative; width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; font-size: 16px;
+      color: var(--texto); background: var(--vidrio); border: 1px solid var(--borde); }
+    .icono.activo { border-color: var(--oro); box-shadow: 0 0 10px rgba(255,184,77,.4); }
+    #detener { color: #ffb3bd; border-color: rgba(255,90,110,.5); }
+    #detener.ocupado { color: #fff; background: linear-gradient(135deg, #f43f5e, #fb923c); box-shadow: 0 0 14px #f43f5e; }
+    .insignia { position: absolute; top: -5px; right: -5px; min-width: 17px; height: 17px; border-radius: 9px; font-size: 10.5px;
+      display: grid; place-items: center; background: var(--oro); color: #2a1100; font-weight: 700; padding: 0 4px; }
+    .insignia[hidden] { display: none; }
+    #orbe { width: 100%; height: 30vh; min-height: 150px; max-height: 260px; display: block; flex: none; }
+    #pista { text-align: center; font-size: 12.5px; color: var(--tenue); margin: -6px 0 6px; min-height: 16px; }
     .alerta { margin: 4px 0 8px; padding: 10px 12px; border-radius: 12px; font-size: 14px;
-      background: linear-gradient(135deg, rgba(244,63,94,.25), rgba(245,158,11,.2)); border: 1px solid rgba(244,63,94,.6); }
+      background: linear-gradient(135deg, rgba(244,63,94,.28), rgba(251,146,60,.22)); border: 1px solid rgba(244,63,94,.6); }
     .alerta[hidden] { display: none; }
-    #chat { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 6px 0 10px; }
+    #chat { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 4px 0 10px; min-height: 0; }
     .msg { max-width: 86%; padding: 10px 13px; border-radius: 16px; font-size: 15px; line-height: 1.4; overflow-wrap: anywhere;
       animation: entrar .25s ease both; }
-    .yo { align-self: flex-end; background: linear-gradient(135deg, #6d28d9, #db2777); border-bottom-right-radius: 4px; }
-    .jarvis { align-self: flex-start; background: rgba(15, 23, 62, .8); border: 1px solid rgba(34,211,238,.45);
-      border-bottom-left-radius: 4px; box-shadow: 0 0 16px rgba(34,211,238,.12); }
-    .error { border-color: #f43f5e; color: #ffd5dc; }
-    .escribiendo::after { content: "● ● ●"; letter-spacing: 2px; color: var(--c1); animation: latido 1s infinite; }
-    .vacio { margin: auto; text-align: center; color: var(--tenue); font-size: 14px; max-width: 280px; line-height: 1.5; }
-    .sugerencias { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 8px; scrollbar-width: none; }
-    .sugerencias button { flex: none; background: rgba(139,92,246,.15); color: var(--texto); border: 1px solid rgba(139,92,246,.5);
+    .yo { align-self: flex-end; background: linear-gradient(135deg, #db2777, #9333ea); border-bottom-right-radius: 4px;
+      box-shadow: 0 0 14px rgba(219,39,119,.35); }
+    .jarvis { align-self: flex-start; background: var(--vidrio); border: 1px solid var(--borde); border-bottom-left-radius: 4px;
+      box-shadow: 0 0 16px rgba(255,184,77,.10); }
+    .error { border-color: var(--alerta); color: #ffd5dc; }
+    .escribiendo::after { content: "● ● ●"; letter-spacing: 2px; color: var(--oro); animation: latido 1s infinite; }
+    .acciones { align-self: flex-start; display: flex; flex-wrap: wrap; gap: 5px; max-width: 92%; margin-top: -3px; }
+    .accion { font-size: 11.5px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--borde); color: var(--tenue);
+      background: rgba(255,255,255,.04); }
+    .accion.completada { border-color: #34d399; color: #a7f3d0; } .accion.pendiente { border-color: var(--naranja); color: #fed7aa; }
+    .accion.fallida, .accion.cancelada { border-color: var(--alerta); color: #fecdd3; } .accion.iniciada { border-color: var(--oro); color: #fde68a; }
+    .vacio { margin: auto; text-align: center; color: var(--tenue); font-size: 14px; max-width: 290px; line-height: 1.5; }
+    .sugerencias { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 8px; scrollbar-width: none; flex: none; }
+    .sugerencias::-webkit-scrollbar { display: none; }
+    .sugerencias button { flex: none; background: rgba(167,139,250,.14); color: var(--texto); border: 1px solid rgba(167,139,250,.45);
       border-radius: 16px; padding: 7px 12px; font-size: 13px; }
-    form { display: flex; gap: 8px; padding: 6px 0 14px; }
-    input { flex: 1; min-width: 0; font-size: 16px; color: var(--texto); background: rgba(10,14,40,.9); border: 1px solid rgba(34,211,238,.45);
-      border-radius: 24px; padding: 12px 16px; outline: none; }
-    input:focus { border-color: var(--c1); box-shadow: 0 0 12px rgba(34,211,238,.35); }
+    form { display: flex; gap: 8px; padding: 6px 0 12px; flex: none; }
+    input[type=text] { flex: 1; min-width: 0; font-size: 16px; color: var(--texto); background: rgba(20,8,32,.9);
+      border: 1px solid var(--borde); border-radius: 24px; padding: 12px 16px; outline: none; }
+    input[type=text]:focus { border-color: var(--oro); box-shadow: 0 0 12px rgba(255,184,77,.35); }
     .redondo { width: 48px; height: 48px; flex: none; border-radius: 50%; border: none; color: #fff; display: grid; place-items: center;
-      background: linear-gradient(135deg, var(--c1), var(--c2)); box-shadow: 0 0 14px rgba(139,92,246,.5); }
-    #mic { background: linear-gradient(135deg, var(--c3), var(--c4)); }
-    #mic[hidden] { display: none; }
-    #mic.oyendo { animation: latido .9s infinite; }
+      background: linear-gradient(135deg, var(--naranja), var(--rosa)); box-shadow: 0 0 14px rgba(251,146,60,.5); }
+    #mic { background: radial-gradient(circle at 40% 35%, #ff8a5c, #e11d48); }
+    #mic[hidden] { display: none; } #mic.oyendo { animation: latido .9s infinite; box-shadow: 0 0 22px #34d399; }
+    .hoja { position: fixed; inset: auto 0 0 0; max-height: 72vh; overflow-y: auto; padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
+      background: rgba(24,9,38,.97); border-top: 1px solid var(--borde); border-radius: 20px 20px 0 0;
+      box-shadow: 0 -10px 40px rgba(0,0,0,.6); animation: subir .25s ease both; z-index: 5; }
+    .hoja[hidden] { display: none; }
+    .hoja h3 { margin: 6px 0 8px; font-size: 13px; letter-spacing: 2px; color: var(--oro); text-transform: uppercase; }
+    .hoja ul { list-style: none; margin: 0 0 10px; padding: 0; }
+    .hoja li { padding: 9px 2px; border-bottom: 1px solid rgba(255,255,255,.06); font-size: 14px; }
+    .hoja li small { display: block; color: var(--tenue); font-size: 12px; }
+    .hoja .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+    .hoja .chips button { background: rgba(255,184,77,.12); color: var(--texto); border: 1px solid var(--borde); border-radius: 14px; padding: 7px 12px; font-size: 13px; }
+    .cerrar { float: right; background: none; border: none; color: var(--tenue); font-size: 22px; }
     .sin-codigo { margin: auto; text-align: center; max-width: 300px; line-height: 1.5; color: var(--tenue); }
     @keyframes entrar { from { opacity: 0; transform: translateY(6px); } }
-    @keyframes latido { 50% { opacity: .45; } }
-    @keyframes girar { to { transform: rotate(360deg); } }
-    @keyframes contragirar { to { transform: rotate(-360deg); } }
+    @keyframes subir { from { transform: translateY(100%); } }
+    @keyframes latido { 50% { opacity: .5; } }
   </style>
 </head>
 <body>
   <header>
-    <div class="avatar"><img id="cara" src="/caras/normal.png" alt="Jarvis"></div>
-    <div><h1>J.A.R.V.I.S</h1><div id="estado">Conectando…</div></div>
-    <label class="voz"><input type="checkbox" id="leer" checked style="width:18px;height:18px"> Voz</label>
+    <span class="logo" aria-hidden="true"></span>
+    <div><h1>JARVIS</h1><div id="estado">Conectando…</div></div>
+    <div class="botones">
+      <button class="icono" id="btnPanel" aria-label="Agenda y operaciones">📋</button>
+      <button class="icono activo" id="btnVoz" aria-label="Respuestas habladas">🔊</button>
+      <button class="icono" id="detener" aria-label="Detener todo">⏹<span class="insignia" id="tareas" hidden>0</span></button>
+    </div>
   </header>
+  <canvas id="orbe" aria-label="Estado de Jarvis"></canvas>
+  <div id="pista"></div>
   <div class="alerta" id="alerta" hidden></div>
   <main id="chat"></main>
   <div class="sugerencias" id="sugerencias">
-    <button>¿Qué clima hace hoy?</button><button>Bloquea el computador</button><button>Vigila el computador</button>
-    <button>¿Cuánta batería tiene el PC?</button><button>Dame las noticias</button><button>Pon el modo estudio</button>
+    <button>¿Qué tengo pendiente?</button><button>Bloquea el computador</button><button>Vigila el computador</button>
+    <button>¿Cuánta batería tiene el PC?</button><button>Pon el modo estudio</button><button>¿Cuánto tardas?</button>
   </div>
   <form id="form">
-    <input id="texto" autocomplete="off" enterkeyhint="send" placeholder="Escríbele o dicta con el teclado…">
+    <input type="text" id="texto" autocomplete="off" enterkeyhint="send" placeholder="Pídele algo a Jarvis…">
     <button type="button" class="redondo" id="mic" hidden aria-label="Hablar">
       <svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2Z"/></svg>
     </button>
@@ -80,6 +110,12 @@
       <svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M3 20.5 21 12 3 3.5v6.6l12 1.9-12 1.9z"/></svg>
     </button>
   </form>
+  <section class="hoja" id="hoja" hidden>
+    <button class="cerrar" id="cerrarHoja" aria-label="Cerrar">×</button>
+    <h3>Recordatorios</h3><ul id="avisos"></ul>
+    <h3>Rutinas</h3><div class="chips" id="rutinas"></div>
+    <h3>Operaciones</h3><ul id="operaciones"></ul>
+  </section>
 <script>
 (function () {
   const $ = (id) => document.getElementById(id);
@@ -92,35 +128,120 @@
   const codigo = leerLS("jarvisCodigo") || (m && m[1]);
   const chat = $("chat");
 
+  // ---------- orbe: dibuja el estado REAL que manda el PC ----------
+  const ESTADOS = {
+    esperando: ["En línea", "Escríbeme o toca el micrófono"], escuchando: ["Escuchando", "Te escucho…"],
+    pensando: ["Procesando", "Entendiendo…"], razonando: ["Razonando", "Pensando la respuesta…"],
+    ejecutando: ["Ejecutando", "Trabajando en tu PC…"], hablando: ["Hablando", ""], error: ["Error", "Algo falló"],
+    dormido: ["Dormido", "Di «Jarvis» en el PC para despertarlo"], sin_voz: ["En línea", ""],
+  };
+  const TINTE = { esperando: [255, 184, 77], escuchando: [52, 211, 153], pensando: [167, 139, 250], razonando: [167, 139, 250],
+    ejecutando: [251, 191, 36], hablando: [255, 160, 90], error: [255, 90, 110], dormido: [120, 110, 150] };
+  const VEL = { esperando: .35, escuchando: 1, pensando: 1.6, razonando: 2.2, ejecutando: 4, hablando: 1.2, error: .5, dormido: .12 };
+  let estado = "esperando", cerebro = "", t = 0, ultimo = 0, oyendo = false;
+  const lienzo = $("orbe"), ctx = lienzo.getContext("2d");
+  const parts = Array.from({ length: 26 }, () => ({ a: Math.random() * 6.28, r: 1.15 + Math.random() * .7, v: .2 + Math.random() * .6, s: Math.random() * 1.6 + .6 }));
+  function ponerEstado(e) {
+    if (!e || e === estado) return;
+    estado = e;
+    const [cab, pista] = ESTADOS[e] || ESTADOS.esperando;
+    $("estado").textContent = cab + (cerebro ? " · " + cerebro : "");
+    $("pista").textContent = pista;
+  }
+  const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+  function dibujar(ms) {
+    requestAnimationFrame(dibujar);
+    if (document.hidden || ms - ultimo < 33) return;  // 30 cuadros por segundo y nada si la app está en segundo plano
+    const dt = Math.min(.1, (ms - ultimo) / 1000); ultimo = ms; t += dt;
+    const dpr = window.devicePixelRatio || 1, W = lienzo.clientWidth, H = lienzo.clientHeight;
+    if (lienzo.width !== W * dpr) { lienzo.width = W * dpr; lienzo.height = H * dpr; }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+    const e = oyendo ? "escuchando" : (window.speechSynthesis && speechSynthesis.speaking ? "hablando" : estado);
+    const col = TINTE[e] || TINTE.esperando, vel = VEL[e] || .4;
+    const R = Math.min(W, H) * .3, cx = W / 2, cy = H / 2 + Math.sin(t * 1.1) * R * .03;
+    const pulso = e === "hablando" ? .5 + .5 * Math.abs(Math.sin(t * 7)) : e === "escuchando" ? .5 + .5 * Math.sin(t * 4) : 0;
+    const brillo = e === "esperando" || e === "dormido" ? .55 : 1;
+    let g = ctx.createRadialGradient(cx, cy, R * .5, cx, cy, R * 2.1);       // halo
+    g.addColorStop(0, rgba(col, .26 * brillo + pulso * .15)); g.addColorStop(1, rgba(col, 0));
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    g = ctx.createRadialGradient(cx - R * .25, cy - R * .3, R * .1, cx, cy, R);  // esfera oscura
+    g.addColorStop(0, "#3b1a52"); g.addColorStop(.75, "#160823"); g.addColorStop(1, "#0b0413");
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, R, 0, 6.283); ctx.fill();
+    for (const [w, a] of [[10, .12], [5, .3], [2.2, .95]]) {                // borde luminoso (sin shadowBlur: más ligero)
+      ctx.lineWidth = w + pulso * 3; ctx.strokeStyle = rgba(col, a * brillo);
+      ctx.beginPath(); ctx.arc(cx, cy, R, 0, 6.283); ctx.stroke();
+    }
+    ctx.lineWidth = 3; ctx.strokeStyle = rgba([255, 255, 255], .35);           // reflejo
+    ctx.beginPath(); ctx.arc(cx, cy, R * .86, 3.6, 4.4); ctx.stroke();
+    for (let k = 0; k < 2; k++) {                                              // anillos: giran más rápido cuanto más trabaja
+      ctx.save(); ctx.translate(cx, cy); ctx.rotate((k ? -.35 : .25) + Math.sin(t * .3) * .05);
+      ctx.setLineDash(k ? [R * .5, R * .2] : [R * .9, R * .3]); ctx.lineDashOffset = -t * vel * 60 * (k ? -1 : 1);
+      ctx.lineWidth = k ? 1.6 : 2.4; ctx.strokeStyle = rgba(k ? [255, 255, 255] : col, k ? .45 : .8 * brillo);
+      ctx.beginPath(); ctx.ellipse(0, 0, R * 1.32, R * (k ? .22 : .3), 0, 0, 6.283); ctx.stroke(); ctx.restore();
+    }
+    for (const p of parts) {                                                   // partículas
+      p.a += dt * p.v * vel;
+      const x = cx + Math.cos(p.a) * R * p.r, y = cy + Math.sin(p.a) * R * p.r * .45;
+      ctx.fillStyle = rgba(col, .55); ctx.beginPath(); ctx.arc(x, y, p.s, 0, 6.283); ctx.fill();
+    }
+    if (e === "error") { ctx.fillStyle = rgba(col, .9); ctx.font = `700 ${R * .5}px system-ui`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("!", cx, cy); }
+    else {                                                                     // ojos: el orbe sigue siendo Jarvis
+      const ojo = e === "dormido" ? .04 : .16;
+      ctx.fillStyle = rgba([240, 200, 255], .9);
+      for (const s of [-1, 1]) { ctx.beginPath(); ctx.ellipse(cx + s * R * .22, cy - R * .08, R * .07, R * ojo, 0, 0, 6.283); ctx.fill(); }
+    }
+  }
+  requestAnimationFrame(dibujar);
+
   if (!codigo) {
     chat.innerHTML = '<p class="sin-codigo">Para conectar este celular, abre <b>Ajustes → Celular</b> en Jarvis y escanea el código QR con la cámara.</p>';
     $("form").hidden = true; $("sugerencias").hidden = true; $("estado").textContent = "Sin vincular";
     return;
   }
 
+  // ---------- chat ----------
   function mensaje(texto, quien, extra) {
     const v = chat.querySelector(".vacio"); if (v) v.remove();
     const d = document.createElement("div");
     d.className = "msg " + quien + (extra ? " " + extra : "");
     d.textContent = texto;
     chat.appendChild(d);
+    while (chat.children.length > 80) chat.firstChild.remove();
     chat.scrollTop = chat.scrollHeight;
     return d;
   }
-  chat.innerHTML = '<p class="vacio">Hola 👋 Escríbeme o toca el micrófono del teclado para dictar. Lo que me pidas lo hago en tu computador.</p>';
+  const ICONO = { iniciada: "⏳", completada: "✓", pendiente: "⏸", fallida: "✗", cancelada: "⏹" };
+  const NOMBRE = { en_cola: "en cola", en_curso: "en curso", iniciada: "en curso", completada: "hecha", pendiente: "espera tu «sí»", fallida: "falló", cancelada: "cancelada" };
+  function mostrarAcciones(lista) {
+    if (!lista || !lista.length) return;
+    const fila = document.createElement("div"); fila.className = "acciones";
+    for (const a of lista) {
+      const c = document.createElement("span"); c.className = "accion " + a.estado;
+      c.textContent = (ICONO[a.estado] || "•") + " " + a.herramienta.replace(/_/g, " ") + " · " + (NOMBRE[a.estado] || a.estado);
+      fila.appendChild(c);
+    }
+    chat.appendChild(fila); chat.scrollTop = chat.scrollHeight;
+  }
+  chat.innerHTML = '<p class="vacio">Hola 👋 Soy Jarvis. Lo que me pidas lo hago en tu computador, estés donde estés.</p>';
 
+  // ---------- voz ----------
+  let leer = leerLS("jarvisLeer") !== "no";
+  $("btnVoz").classList.toggle("activo", leer); $("btnVoz").textContent = leer ? "🔊" : "🔇";
+  $("btnVoz").onclick = () => {
+    leer = !leer; guardar("jarvisLeer", leer ? "si" : "no");
+    $("btnVoz").classList.toggle("activo", leer); $("btnVoz").textContent = leer ? "🔊" : "🔇";
+    if (!leer && window.speechSynthesis) speechSynthesis.cancel();
+  };
   function hablar(texto) {
-    if (!$("leer").checked || !("speechSynthesis" in window)) return;
+    if (!leer || !("speechSynthesis" in window)) return;
     speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(texto);
+    const u = new SpeechSynthesisUtterance(texto.replace(/^⏹\s*/, ""));
     u.lang = "es-ES";
     const voces = speechSynthesis.getVoices().filter((v) => v.lang.startsWith("es"));
     const hombre = voces.find((v) => /jorge|diego|pablo|juan|male|hombre|enrique|carlos/i.test(v.name));
     if (hombre || voces[0]) u.voice = hombre || voces[0];
     speechSynthesis.speak(u);
   }
-  $("leer").checked = leerLS("jarvisLeer") !== "no";
-  $("leer").onchange = () => guardar("jarvisLeer", $("leer").checked ? "si" : "no");
 
   async function api(ruta, opciones) {
     const r = await fetch(ruta, Object.assign({ headers: { "X-Jarvis-Codigo": codigo, "Content-Type": "application/json" } }, opciones));
@@ -129,47 +250,82 @@
     return datos;
   }
 
-  let ocupado = false;
+  let ocupado = false, rapido = null;
   async function enviar(texto) {
-    if (!texto || ocupado) return;
-    ocupado = true;
+    if (!texto) return;
+    if (window.speechSynthesis) speechSynthesis.cancel();  // hablarle lo interrumpe, como en el PC
     mensaje(texto, "yo");
     const espera = mensaje("", "jarvis", "escribiendo");
-    document.body.classList.add("pensando");
+    ocupado = true; ponerEstado("pensando");
+    clearInterval(rapido); rapido = setInterval(revisar, 700);  // mientras trabaja, el orbe sigue el estado real
     try {
       const r = await api("/api/hablar", { method: "POST", body: JSON.stringify({ texto }) });
       espera.classList.remove("escribiendo");
       espera.textContent = r.respuesta || "Listo.";
-      if (r.expresion) $("cara").src = "/caras/" + r.expresion + ".png";
+      mostrarAcciones(r.acciones);
       hablar(espera.textContent);
     } catch (e) {
       espera.classList.remove("escribiendo"); espera.classList.add("error");
-      espera.textContent = e.message === "Failed to fetch" ? "No llego al computador. ¿Está encendido y en el mismo wifi?" : e.message;
+      espera.textContent = e.message === "Failed to fetch" || e.message === "Load failed"
+        ? "No llego al computador. ¿Está encendido y con Tailscale o el mismo wifi?" : e.message;
+      ponerEstado("error");
     }
-    document.body.classList.remove("pensando");
-    ocupado = false;
+    ocupado = false; clearInterval(rapido); revisar();
   }
   $("form").onsubmit = (ev) => { ev.preventDefault(); const t = $("texto").value.trim(); $("texto").value = ""; enviar(t); };
   $("sugerencias").onclick = (ev) => { if (ev.target.tagName === "BUTTON") enviar(ev.target.textContent); };
+  $("detener").onclick = async () => {
+    if (window.speechSynthesis) speechSynthesis.cancel();
+    try { const r = await api("/api/detener", { method: "POST", body: "{}" }); mensaje(r.respuesta || "Detenido.", "jarvis"); }
+    catch (e) { mensaje("No pude llegar al PC para detenerlo.", "jarvis", "error"); }
+    revisar();
+  };
 
-  // Micrófono propio solo si el navegador lo permite (en http normal, usa el micrófono del teclado).
+  // Micrófono propio: el navegador solo lo permite con candado (https, como en «fuera de casa» con Tailscale).
+  // Sin candado, usa el micrófono del teclado del celular para dictar.
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (SR && window.isSecureContext) {
-    const rec = new SR(); rec.lang = "es-ES"; rec.interimResults = false;
+    const rec = new SR(); rec.lang = "es-ES"; rec.interimResults = true;
     $("mic").hidden = false;
-    $("mic").onclick = () => { try { rec.start(); $("mic").classList.add("oyendo"); } catch (e) {} };
-    rec.onresult = (e) => enviar(e.results[0][0].transcript);
-    rec.onend = () => $("mic").classList.remove("oyendo");
+    $("mic").onclick = () => {
+      if (window.speechSynthesis) speechSynthesis.cancel();
+      try { rec.start(); oyendo = true; $("mic").classList.add("oyendo"); } catch (e) {}
+    };
+    rec.onresult = (e) => {
+      const r = e.results[e.results.length - 1];
+      $("pista").textContent = "«" + r[0].transcript + "»";  // transcripción en vivo
+      if (r.isFinal) enviar(r[0].transcript);
+    };
+    rec.onend = () => { oyendo = false; $("mic").classList.remove("oyendo"); };
   }
 
-  // Estado y alertas de seguridad (memorias USB, intrusos, disco lleno).
+  // ---------- agenda y operaciones ----------
+  async function abrirHoja() {
+    $("hoja").hidden = false;
+    try {
+      const p = await api("/api/panel");
+      $("avisos").innerHTML = ""; $("rutinas").innerHTML = ""; $("operaciones").innerHTML = "";
+      for (const a of p.avisos || []) { const li = document.createElement("li"); li.textContent = (a.mensaje || a.tipo); const s = document.createElement("small"); s.textContent = a.tipo + " · " + a.cuando; li.appendChild(s); $("avisos").appendChild(li); }
+      if (!(p.avisos || []).length) $("avisos").innerHTML = "<li><small>No tienes recordatorios pendientes.</small></li>";
+      for (const r of p.rutinas || []) { const b = document.createElement("button"); b.textContent = "▶ " + r; b.onclick = () => { $("hoja").hidden = true; enviar("modo " + r); }; $("rutinas").appendChild(b); }
+      const ops = [...((p.operaciones || {}).activas || []), ...((p.operaciones || {}).acciones || []).slice(0, 8)];
+      for (const o of ops) { const li = document.createElement("li"); li.textContent = o.descripcion || (o.herramienta || "").replace(/_/g, " "); const s = document.createElement("small"); s.textContent = (NOMBRE[o.estado] || o.estado) + (o.segundos !== undefined ? " · " + o.segundos + " s" : ""); li.appendChild(s); $("operaciones").appendChild(li); }
+      if (!ops.length) $("operaciones").innerHTML = "<li><small>Nada en curso.</small></li>";
+    } catch (e) { $("avisos").innerHTML = "<li><small>No pude leer la agenda del PC.</small></li>"; }
+  }
+  $("btnPanel").onclick = abrirHoja;
+  $("cerrarHoja").onclick = () => { $("hoja").hidden = true; };
+
+  // ---------- estado, tareas y alertas de seguridad ----------
   let ultimaAlerta = Number(leerLS("jarvisAlerta") || 0), primera = true;
   async function revisar() {
     try {
       const e = await api("/api/estado?desde=" + ultimaAlerta);
       document.body.classList.remove("sin-conexion");
-      $("estado").textContent = e.vigilando ? "En línea · vigilando 🛡️" : "En línea";
-      if (e.expresion && !ocupado) $("cara").src = "/caras/" + e.expresion + ".png";
+      cerebro = (e.cerebro || "") + (e.vigilando ? " · vigilando 🛡️" : "");
+      const antes = estado; estado = ""; ponerEstado(e.estado || antes || "esperando");
+      $("tareas").hidden = !e.tareas_activas; $("tareas").textContent = e.tareas_activas || 0;
+      $("detener").classList.toggle("ocupado", !!e.tareas_activas);
       for (const a of e.alertas || []) {
         ultimaAlerta = Math.max(ultimaAlerta, a.id);
         if (primera) continue; // al abrir no repite alertas viejas
@@ -184,7 +340,7 @@
     }
   }
   $("alerta").onclick = () => { $("alerta").hidden = true; };
-  revisar(); setInterval(revisar, 5000);
+  revisar(); setInterval(() => { if (!ocupado && !document.hidden) revisar(); }, 5000);
 })();
 </script>
 </body>

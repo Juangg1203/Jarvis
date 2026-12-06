@@ -1,6 +1,7 @@
-"""App del celular: una página web que tu teléfono abre por el wifi de tu casa.
+"""App del celular: Jarvis completo en una página web que tu teléfono abre por el wifi de tu casa, o desde
+cualquier lugar con Tailscale (ver remoto.py).
 
-- Solo funciona dentro de tu red (no sale a internet).
+- No queda abierta a internet: solo tu wifi o tu red privada de Tailscale.
 - Cada petición lleva un código secreto que llega al celular al escanear el QR; sin él no responde.
 - Tras 10 códigos equivocados desde un mismo aparato, lo bloquea 10 minutos.
 """
@@ -54,8 +55,10 @@ def qr_svg(texto: str) -> str:
 class Servidor:
     """responder(texto) -> {"respuesta", "expresion"}; estado() -> dict con el estado de Jarvis."""
 
-    def __init__(self, responder, estado, codigo):
+    def __init__(self, responder, estado, codigo, detener=None, panel=None):
         self.responder, self.estado, self.codigo = responder, estado, codigo
+        self.detener_todo = detener  # botón de emergencia desde el celular (Jarvis 2.0)
+        self.panel = panel           # agenda, rutinas y operaciones
         self.alertas = deque(maxlen=20)  # (id, texto)
         self._id_alerta = 0
         self._fallos = {}  # ip -> (fallos, bloqueado_hasta)
@@ -165,13 +168,21 @@ def _crear_manejador(srv: Servidor):
                 datos = dict(srv.estado())
                 datos["alertas"] = [{"id": i, "texto": t} for i, t in srv.alertas if i > desde]
                 return self._json(200, datos)
+            if ruta == "/api/panel":
+                if not self._permitido():
+                    return
+                return self._json(200, srv.panel() if srv.panel else {})
             self._json(404, {"error": "No existe"})
 
         def do_POST(self):
-            if self.path != "/api/hablar":
+            if self.path not in ("/api/hablar", "/api/detener"):
                 return self._json(404, {"error": "No existe"})
             if not self._permitido():
                 return
+            if self.path == "/api/detener":
+                if not srv.detener_todo:
+                    return self._json(404, {"error": "No existe"})
+                return self._json(200, srv.detener_todo())
             largo = min(int(self.headers.get("Content-Length") or 0), 8000)
             try:
                 texto = str(json.loads(self.rfile.read(largo) or b"{}").get("texto", "")).strip()[:1000]

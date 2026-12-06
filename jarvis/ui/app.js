@@ -619,7 +619,31 @@
     $("qrCaja").hidden = !(a.celular_activo && a.celular_qr);
     if (a.celular_qr) $("qr").innerHTML = a.celular_qr; // SVG generado en Python a partir de la dirección local
     $("direccion").textContent = a.celular_direccion || "";
+    pintarFuera(a);
   }
+  // ---------- celular fuera de casa (Tailscale) ----------
+  function pintarFuera(a) {
+    const f = a.fuera;
+    $("fueraCaja").hidden = !(a.celular_activo && f);
+    if (!f) return;
+    $("fueraEstado").textContent = !f.instalado
+      ? "Instala Tailscale (gratis) en este portátil y en el celular, con la misma cuenta. Así Jarvis te responde desde cualquier lugar sin quedar abierto a internet."
+      : !f.conectado ? "Tailscale está instalado pero no conectado: ábrelo e inicia sesión."
+      : f.https ? "Activo con candado. Solo tus aparatos de Tailscale pueden entrar, y además necesitan el código."
+      : "Conectado sin candado: funciona, pero el micrófono propio del celular solo se activa con candado.";
+    $("fueraQrCaja").hidden = !f.qr;
+    if (f.qr) $("fueraQr").innerHTML = f.qr;
+    $("fueraDireccion").textContent = f.direccion || "";
+    $("btnFuera").hidden = !(f.conectado && !f.https);
+  }
+  $("btnFuera").onclick = async () => {
+    if (!api() || !api().activar_fuera_de_casa) return;
+    $("btnFuera").disabled = true;
+    const r = await api().activar_fuera_de_casa();
+    $("btnFuera").disabled = false;
+    pintarSeguridad(r.ajustes);
+    if (!r.ok) $("fueraEstado").textContent = r.mensaje;
+  };
   document.querySelectorAll("[data-orden]").forEach((b) => b.onclick = () => {
     panel.hidden = true; api() && api().orden(b.dataset.orden);
   });

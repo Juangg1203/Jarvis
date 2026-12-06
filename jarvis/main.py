@@ -184,8 +184,28 @@ class Jarvis:
 
     def responder_celular(self, texto):
         """Orden que llega desde la app del celular: se hace en el PC y la respuesta vuelve al teléfono."""
+        desde = time.time()
         salida = self.ejecutar(texto, origen="celular") or {}
-        return {"respuesta": salida.get("respuesta") or "Listo.", "expresion": salida.get("expresion") or "normal"}
+        acciones = [a for a in reversed(self.nucleo.acciones) if a.get("inicio", 0) >= desde]
+        return {"respuesta": salida.get("respuesta") or "Listo.", "expresion": salida.get("expresion") or "normal",
+                "acciones": acciones}
+
+    def panel_celular(self):
+        """Agenda y rutinas para la app del celular."""
+        import datetime as dt
+        return {"avisos": [{"tipo": x["tipo"], "mensaje": x["mensaje"],
+                            "cuando": recordatorios.describir(dt.datetime.fromisoformat(x["cuando"]))}
+                           for x in self.agenda.pendientes()],
+                "rutinas": self.cerebro.rutinas.nombres(),
+                "operaciones": self.nucleo.resumen()}
+
+    def estado_celular(self):
+        """Lo que la app del celular muestra: el estado real del orbe, tareas activas y el cerebro en uso."""
+        nombres = {"gemini": "Gemini", "ollama": "Ollama", "claude": "Claude", "local": "Ollama (sin internet)",
+                   "auto": "Automático"}
+        return {**self._estado_ui, "vigilando": self.vigilante.activa,
+                "tareas_activas": len(self.nucleo.tareas.activas()),
+                "cerebro": nombres.get(self.ajustes.get("proveedor"), "")}
 
     def ejecutar(self, texto: str, origen="pc"):
         self._alarma_activa = None  # cualquier orden apaga la alarma que esté sonando
@@ -505,9 +525,9 @@ class Jarvis:
             self.ajustes = ajustes.guardar({"codigo_celular": celular.nuevo_codigo()})
         if self.celular is None:
             self.celular = celular.Servidor(
-                self.responder_celular,
-                lambda: {**self._estado_ui, "vigilando": self.vigilante.activa},
-                self.ajustes["codigo_celular"])
+                self.responder_celular, self.estado_celular, self.ajustes["codigo_celular"],
+                detener=lambda: {"respuesta": self.detener_todo(hablar=False)},
+                panel=self.panel_celular)
         if not self.celular.iniciar():
             self.celular = None
             return "No pude abrir la conexión para el celular. ¿Otro programa usa el puerto?"
@@ -948,7 +968,19 @@ class Api:
         if j.celular and j.celular.activo:
             datos["celular_direccion"] = j.celular.direccion
             datos["celular_qr"] = celular.qr_svg(j.celular.enlace())
+            from jarvis import remoto
+            fuera = remoto.estado()
+            enlace = remoto.enlace(j.celular.codigo, fuera)
+            datos["fuera"] = {**fuera, "direccion": enlace.split("#", 1)[0],
+                              "qr": celular.qr_svg(enlace) if enlace else ""}
         return datos
+
+    def activar_fuera_de_casa(self):
+        """Botón de Ajustes: publica Jarvis con candado dentro de tu red de Tailscale (nunca en internet)."""
+        from jarvis import remoto
+        ok, msg = remoto.activar_https()
+        seguridad.registrar("celular_fuera_de_casa", f"{ok} {msg[:80]}")
+        return {"ok": ok, "mensaje": msg, "ajustes": self.leer_ajustes()}
 
     def guardar_ajustes(self, cambios):
         cambios = dict(cambios or {})

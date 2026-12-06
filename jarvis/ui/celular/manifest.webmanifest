@@ -3,7 +3,7 @@
   "short_name": "Jarvis",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#060318",
-  "theme_color": "#0b0a2a",
+  "background_color": "#0b0414",
+  "theme_color": "#14061f",
   "icons": [{ "src": "/icono.png", "sizes": "64x64", "type": "image/png" }]
 }

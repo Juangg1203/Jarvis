@@ -97,7 +97,7 @@ def _pedir(ruta, codigo=None, cuerpo=None):
 def test_celular_pide_codigo(servidor):
     srv, recibidos = servidor
     estado, pagina = _pedir("/")
-    assert estado == 200 and b"J.A.R.V.I.S" in pagina
+    assert estado == 200 and b"<h1>JARVIS</h1>" in pagina
     assert _pedir("/api/hablar", "malo", {"texto": "apaga el pc"})[0] == 403
     assert recibidos == []
     estado, cuerpo = _pedir("/api/hablar", "codigo-secreto", {"texto": "hola"})
