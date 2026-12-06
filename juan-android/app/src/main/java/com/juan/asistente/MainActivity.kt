@@ -168,6 +168,34 @@ class MainActivity : AppCompatActivity(), Pantalla {
 
     // ------------------------------------------------------------------ ajustes
 
+    /**
+     * Android 13+ bloquea algunos permisos («Controlado por ajustes restringidos») a las apps
+     * instaladas desde un APK. Hay que desbloquearlos a mano una vez.
+     */
+    private fun guiarAjustesRestringidos() {
+        AlertDialog.Builder(this, R.style.Dialogo_Juan)
+            .setTitle("Desbloquear el permiso")
+            .setMessage(
+                "Android bloquea este permiso porque instalaste Juan desde un archivo. Se desbloquea una sola vez:\n\n" +
+                    "1. Pulsa «Ir» y se abrirá la información de Juan.\n" +
+                    "2. Toca los tres puntos ⋮ arriba a la derecha.\n" +
+                    "3. Elige «Permitir ajustes restringidos» y confirma con tu huella o PIN.\n" +
+                    "4. Vuelve a Juan, entra a ⚙️ y pulsa otra vez «Permitir abrir apps desde segundo plano». Ahora el interruptor sí se podrá activar.\n\n" +
+                    "Si no ves los tres puntos, primero intenta activar el permiso una vez (saldrá el aviso de restringido) y vuelve a la información de la app."
+            )
+            .setPositiveButton("Ir") { _, _ ->
+                // Si ya lo desbloqueó, ir directo al permiso; si no, a la información de la app.
+                try {
+                    startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                } catch (_: Exception) {}
+            }
+            .setNeutralButton("Ya lo desbloqueé") { _, _ ->
+                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+            }
+            .setNegativeButton("Cerrar", null)
+            .show()
+    }
+
     @SuppressLint("BatteryLife")
     private fun mostrarAjustes() {
         val d = resources.displayMetrics.density
@@ -254,8 +282,11 @@ class MainActivity : AppCompatActivity(), Pantalla {
         caja.addView(botonIa)
 
         caja.addView(etiqueta("Permisos extra (para que funcione con la app cerrada)"))
-        caja.addView(boton("Permitir abrir apps desde segundo plano") {
-            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+        val overlayOk = Settings.canDrawOverlays(this)
+        caja.addView(boton(if (overlayOk) "✓ Abrir apps desde segundo plano" else "Permitir abrir apps desde segundo plano") {
+            if (Settings.canDrawOverlays(this)) { respuesta.text = "Ese permiso ya está activado."; return@boton }
+            if (Build.VERSION.SDK_INT >= 33) guiarAjustesRestringidos()
+            else startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
         })
         caja.addView(boton("Que el ahorro de batería no me cierre") {
             val pm = getSystemService(POWER_SERVICE) as PowerManager

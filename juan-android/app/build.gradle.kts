@@ -14,7 +14,7 @@ android {
         minSdk = 26
         targetSdk = 34
         versionCode = (System.getenv("JUAN_VERSION_CODE") ?: "1").toInt()
-        versionName = "1.1"
+        versionName = "1.2"
         // El Honor 8X (y casi todos los celulares desde 2017) son de 64 bits.
         ndk { abiFilters += listOf("arm64-v8a") }
     }

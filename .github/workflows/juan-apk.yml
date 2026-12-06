@@ -60,7 +60,7 @@ jobs:
           chmod +x gradlew
           ./gradlew --no-daemon :nucleo:test :app:assembleRelease
           mkdir -p salida
-          cp app/build/outputs/apk/release/app-release.apk "salida/Juan-v1.1-${{ github.run_number }}.apk"
+          cp app/build/outputs/apk/release/app-release.apk "salida/Juan-v1.2-${{ github.run_number }}.apk"
           ls -la salida
 
       - uses: actions/upload-artifact@v4
@@ -72,7 +72,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "juan-v1.1-${{ github.run_number }}" salida/*.apk \
+          gh release create "juan-v1.2-${{ github.run_number }}" salida/*.apk \
             --prerelease --target "${{ github.sha }}" \
-            --title "Juan (app Android) v1.1 compilación ${{ github.run_number }}" \
+            --title "Juan (app Android) v1.2 compilación ${{ github.run_number }}" \
             --notes "APK de la app Juan para el celular. Descárgalo en el teléfono e instálalo."
