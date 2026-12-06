@@ -27,6 +27,8 @@ class Hablante:
         self.al_nivel = al_nivel or (lambda n: None)
         self._piper = None
         self._pyttsx3 = None
+        self.al_empezar = None   # fn(segundos): cuánto tardó la voz en sonar desde que recibió la frase
+        self._t_frase = None
         threading.Thread(target=self._bucle, daemon=True, name="tts").start()
 
     # ---------- API pública ----------
@@ -90,6 +92,12 @@ class Hablante:
             for sr, datos in generador:
                 if self._cortar.is_set():
                     return
+                if self._t_frase is not None and self.al_empezar:
+                    try:
+                        self.al_empezar(time.monotonic() - self._t_frase)
+                    except Exception:
+                        pass
+                    self._t_frase = None
                 if stream is None or sr != tasa:
                     if stream:
                         stream.stop(); stream.close()
@@ -155,6 +163,7 @@ class Hablante:
             tipo, texto, al_terminar = self._cola.get()
             if tipo == "texto" and not self._cortar.is_set():
                 self.hablando.set()
+                self._t_frase = time.monotonic()
                 try:
                     self._hablar(texto)
                 except Exception as e:
@@ -183,6 +192,7 @@ class Oyente:
         self.reconoce_hablante = False
         self.error = ""
         self.transcriptor = None  # oido.Transcriptor: Whisper para entender mejor cada orden
+        self.ultima_transcripcion = None  # segundos que tardó Whisper en la última orden (cronómetro)
         self._ptt = False                    # botón de hablar presionado
         self._ptt_soltar = threading.Event()  # se soltó: terminar la orden ya
 
@@ -230,7 +240,9 @@ class Oyente:
             return None  # hablabas con otra persona, no con Jarvis
         if self.transcriptor and self.transcriptor.disponible and audio:
             self.al_cambiar_estado("pensando")
+            t0 = time.monotonic()
             preciso = self.transcriptor.transcribir(bytes(audio))
+            self.ultima_transcripcion = time.monotonic() - t0
             if preciso:
                 preciso = re.sub(r"\s+", " ", re.sub(r"(?<!\d)[.…](?!\d)", " ", preciso)).strip()
                 resto = self._quitar_activacion(preciso)

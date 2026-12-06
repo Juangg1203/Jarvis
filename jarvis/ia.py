@@ -10,8 +10,22 @@ import time
 
 from . import ajustes, config
 from .comandos import Cerebro, Respuesta
+from .nucleo import ejecutor, tareas, tiempos
 
 EXPRESIONES = {"normal", "riendo", "guino", "sorprendido", "pensando", "preocupado", "enojado", "triste", "dormido"}
+
+_ENTRE_CORCHETES = re.compile(r"\s*\[[^\]\n]{1,160}\]")
+
+
+def limpiar_dicho(frase: str) -> str:
+    """Quita lo que el modelo escribe entre corchetes («[Tocando una canción de rock…]», «[Vale!]»).
+
+    Los modelos pequeños a veces narran acciones que nunca hicieron; eso no se muestra ni se dice."""
+    return re.sub(r"\s{2,}", " ", _ENTRE_CORCHETES.sub("", frase)).strip()
+
+
+def corchete_abierto(texto: str) -> bool:
+    return texto.count("[") > texto.count("]") and len(texto) < 300
 
 SISTEMA = f"""Eres Jarvis, el asistente personal de {config.NOMBRE_USUARIO}. Vives en su portátil con Windows y \
 tu avatar es un mono holográfico azul con audífonos y visor. Hablas en español latino, con naturalidad, \
@@ -427,6 +441,16 @@ class Conversador:
             return c.responder_mensaje(str(entrada.get("texto", "")), str(entrada.get("para", "")))
         return Respuesta(f"Herramienta desconocida: {nombre}", "triste")
 
+    def _usar(self, nombre, entrada, al_resultados):
+        """Usa una herramienta a través del núcleo: valida, ejecuta, verifica y anota.
+
+        Devuelve (texto_para_el_modelo, accion). El texto empieza con el estado real (completada, pendiente,
+        falló) para que el modelo nunca diga que algo está hecho si no lo está."""
+        r, accion = ejecutor.ejecutar(nombre, entrada, self._ejecutar, self.cerebro)
+        if r.resultados:
+            al_resultados(r.resultados)
+        return ejecutor.texto_para_modelo(self._texto_resultado(r), accion), accion
+
     @staticmethod
     def _texto_resultado(r: Respuesta) -> str:
         texto = r.texto
@@ -452,6 +476,7 @@ class Conversador:
             fallbacks="default",
         ) as stream:
             for evento in stream:
+                tareas.comprobar()  # si lo cancelaste, deja de escribir aquí mismo
                 if evento.type != "text":
                     continue
                 pendiente += evento.text
@@ -467,19 +492,22 @@ class Conversador:
                     else:
                         continue
                 # Manda cada frase terminada a la voz sin esperar al resto de la respuesta.
-                while True:
+                while not corchete_abierto(pendiente):
                     m = next((x for x in re.finditer(r"[.!?…:;\n](\s|$)", pendiente)
                               if x.end() >= 12 or x.group(0).startswith("\n")), None)
                     if not m:
                         break
                     frase, pendiente = pendiente[:m.end()], pendiente[m.end():]
-                    dicho += frase
-                    al_frase(frase.strip())
-                    al_texto(previo + dicho)
+                    frase = limpiar_dicho(frase)
+                    if frase:
+                        dicho += frase + " "
+                        al_frase(frase)
+                        al_texto(previo + dicho)
             final = stream.get_final_message()
-        if pendiente.strip():
+        pendiente = limpiar_dicho(pendiente)
+        if pendiente:
             dicho += pendiente
-            al_frase(pendiente.strip())
+            al_frase(pendiente)
             al_texto(previo + dicho)
         return final, dicho
 
@@ -500,11 +528,15 @@ class Conversador:
             self._contexto = self.cerebro.memoria.contexto()
         self.cerebro.memoria.anotar(config.NOMBRE_USUARIO, texto)
         ahora = datetime.datetime.now().strftime("%d/%m/%Y %H:%M")
+        antes = len(self.historial)
         self.historial.append({"role": "user", "content": f"[{ahora}] {texto}"})
         try:
             total = self._conversar(al_texto, al_frase, al_expresion, al_resultados)
             self.cerebro.memoria.anotar("Jarvis", total)
             return total
+        except tareas.Cancelado:
+            del self.historial[antes:]  # lo interrumpiste: esa pregunta y su respuesta a medias no quedan
+            raise
         except Exception:
             self.historial = []  # no dejar una conversación a medias que la API rechazaría
             raise
@@ -514,7 +546,9 @@ class Conversador:
         total, reintentos = "", 0
         for _ in range(6):  # como mucho 6 rondas de herramientas por petición
             try:
+                t0 = time.monotonic()
                 respuesta, dicho = self._ronda(cliente, al_texto, al_frase, al_expresion, total)
+                tiempos.sumar("seleccion" if respuesta.stop_reason == "tool_use" else "respuesta", time.monotonic() - t0)
             except ValueError:  # entrada de herramienta ilegible: se repite la ronda una vez
                 reintentos += 1
                 if reintentos > 1:
@@ -535,11 +569,9 @@ class Conversador:
             resultados = []
             for uso in usos:
                 try:
-                    r = self._ejecutar(uso.name, uso.input)
-                    if r.resultados:
-                        al_resultados(r.resultados)
-                    resultados.append({"type": "tool_result", "tool_use_id": uso.id,
-                                       "content": self._texto_resultado(r)})
+                    texto, accion = self._usar(uso.name, uso.input, al_resultados)
+                    resultados.append({"type": "tool_result", "tool_use_id": uso.id, "content": texto,
+                                       **({"is_error": True} if accion.estado.value == "fallida" else {})})
                 except Exception as e:
                     resultados.append({"type": "tool_result", "tool_use_id": uso.id,
                                        "content": f"Error: {e}", "is_error": True})

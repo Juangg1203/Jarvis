@@ -20,6 +20,10 @@ from jarvis.ollama import ConversadorOllama
 from jarvis import redactar
 from jarvis.ia import Conversador
 from jarvis.memoria import Memoria
+from jarvis.nucleo import tareas, tiempos
+from jarvis.nucleo.contratos import EstadoNucleo
+from jarvis.nucleo.eventos import bus
+from jarvis.nucleo.nucleo import Nucleo
 from jarvis.rutinas import Rutinas
 from jarvis import celular, control, gestos, identidad, internet, seguridad, vigilancia
 from jarvis.texto import normalizar
@@ -42,6 +46,14 @@ class Jarvis:
                                  else self.ajustes["voz_motor"], self.ajustes["voz_edge"], al_nivel=self._nivel)
         self.dormido = False
         self._lock = threading.Lock()
+        # Jarvis 2.0: el núcleo (cola de tareas, botón de emergencia) y el cronómetro por etapa
+        self.nucleo = Nucleo(bus)
+        self.nucleo.al_detener.append(self._al_detener)
+        self._reconocimiento = None  # (segundos de Whisper,) de la última orden hablada
+        self.hablante.al_empezar = lambda s: tiempos.primera_vez("sintesis", s)
+        bus.suscribir("accion", lambda e: self._ui(accion=e.datos.get("accion")))
+        bus.suscribir("estado", lambda e: self._ui(estado=e.datos.get("estado")))
+        bus.suscribir("tarea", lambda e: self._ui(tareas_activas=e.datos.get("activas", 0)))
         self._ultimo_nivel = 0.0
         # v5: seguridad, celular
         self.identidad = identidad.Identidad()
@@ -115,6 +127,7 @@ class Jarvis:
         self._ui(estado=estado)
 
     def _al_terminar_de_hablar(self):
+        tiempos.terminar()
         if self._aprendiendo_voz and self.oyente.disponible:
             self.oyente.escuchar_ahora()  # esperando la siguiente frase para aprender tu voz
         elif self.dormido:
@@ -171,19 +184,68 @@ class Jarvis:
 
     def responder_celular(self, texto):
         """Orden que llega desde la app del celular: se hace en el PC y la respuesta vuelve al teléfono."""
+        desde = time.time()
         salida = self.ejecutar(texto, origen="celular") or {}
-        return {"respuesta": salida.get("respuesta") or "Listo.", "expresion": salida.get("expresion") or "normal"}
+        acciones = [a for a in reversed(self.nucleo.acciones) if a.get("inicio", 0) >= desde]
+        return {"respuesta": salida.get("respuesta") or "Listo.", "expresion": salida.get("expresion") or "normal",
+                "acciones": acciones}
+
+    def panel_celular(self):
+        """Agenda y rutinas para la app del celular."""
+        import datetime as dt
+        return {"avisos": [{"tipo": x["tipo"], "mensaje": x["mensaje"],
+                            "cuando": recordatorios.describir(dt.datetime.fromisoformat(x["cuando"]))}
+                           for x in self.agenda.pendientes()],
+                "rutinas": self.cerebro.rutinas.nombres(),
+                "operaciones": self.nucleo.resumen()}
+
+    def estado_celular(self):
+        """Lo que la app del celular muestra: el estado real del orbe, tareas activas y el cerebro en uso."""
+        nombres = {"gemini": "Gemini", "ollama": "Ollama", "claude": "Claude", "local": "Ollama (sin internet)",
+                   "auto": "Automático"}
+        return {**self._estado_ui, "vigilando": self.vigilante.activa,
+                "tareas_activas": len(self.nucleo.tareas.activas()),
+                "cerebro": nombres.get(self.ajustes.get("proveedor"), "")}
 
     def ejecutar(self, texto: str, origen="pc"):
         self._alarma_activa = None  # cualquier orden apaga la alarma que esté sonando
-        with self._lock:
-            self._silencio = origen == "celular"
-            self._salida = {"respuesta": "", "expresion": "normal"} if self._silencio else None
-            try:
-                self._ejecutar(texto, origen)
-            finally:
-                salida, self._salida, self._silencio = self._salida, None, False
-        return salida
+        if self.nucleo.es_emergencia(normalizar(texto)):
+            # El botón de emergencia por voz no hace fila: detiene lo que esté pasando ahora mismo.
+            msg = self.detener_todo(hablar=origen != "celular")
+            return {"respuesta": msg, "expresion": "normal"}
+        reconocimiento, self._reconocimiento = self._reconocimiento, None
+        tiempos.nueva(texto, "voz" if reconocimiento else ("celular" if origen == "celular" else "texto"),
+                      reconocimiento[0] if reconocimiento else None)
+
+        def turno():
+            with self._lock:
+                self._silencio = origen == "celular"
+                self._salida = {"respuesta": "", "expresion": "normal"} if self._silencio else None
+                try:
+                    self._ejecutar(texto, origen)
+                finally:
+                    salida, self._salida, self._silencio = self._salida, None, False
+            return salida
+
+        # Una sola conversación a la vez: si hablas mientras piensa, deja lo anterior y te atiende.
+        return self.nucleo.tareas.conversar(texto, turno)
+
+    def detener_todo(self, hablar=True) -> str:
+        """Botón de emergencia: cancela todas las tareas, calla la voz y olvida lo que esperaba confirmación."""
+        n = self.nucleo.detener_todo()
+        seguridad.registrar("emergencia", f"{n} tarea(s) detenidas")
+        msg = (f"Detuve todo: {n} {'tarea' if n == 1 else 'tareas'}." if n else "Listo, me detengo.")
+        self._ui(estado="hablando" if hablar else "esperando", expresion="normal", respuesta="⏹ " + msg)
+        if hablar:
+            self.hablante.decir(msg)
+            self.hablante.despues(lambda: self._ui(estado="esperando"))
+        return msg
+
+    def _al_detener(self):
+        self.hablante.callar()
+        self._alarma_activa = None
+        self.cerebro.pendiente_borrar = None
+        self.cerebro.pendiente_accion = None
 
     def _ejecutar(self, texto, origen):
         if True:
@@ -202,12 +264,22 @@ class Jarvis:
                 self._decir(msg)
                 self._despues(self._al_terminar_de_hablar)
                 return
+            if self.nucleo.es_informe_tiempos(t):
+                r = Respuesta(tiempos.informe(), "pensando")
+                self._ui(estado="hablando", expresion=r.expresion, respuesta=r.texto)
+                self._decir(r.texto)
+                self._despues(self._al_terminar_de_hablar)
+                return
             self.conversador = self._conversador()
             hay_claude = self.conversador.disponible()  # Gemini o Claude, según Ajustes
-            r = self.cerebro.procesar(texto, solo_ordenes=hay_claude)
+            with tiempos.medir("comprension"):
+                r = self.cerebro.procesar(texto, solo_ordenes=hay_claude)
             if not r.entendida and hay_claude:
+                tiempos.ruta(type(self.conversador).__name__.replace("Conversador", "") or "Claude")
                 self._conversar(texto)
                 return
+            tiempos.ruta("reglas")
+            tiempos.marcar("primera_frase")
             if not r.entendida:
                 r.texto += " Si quieres conversar conmigo, pon tu clave gratis de Gemini en Ajustes."
             self.dormido = r.dormir
@@ -225,11 +297,14 @@ class Jarvis:
         def al_frase(frase):
             if not estado["empezo"]:
                 estado["empezo"] = True
+                tiempos.marcar("primera_frase")
+            if self._estado_ui.get("estado") != "hablando":  # tras usar una herramienta vuelve a hablar
                 self._ui(estado="hablando")
             self._decir(frase)
 
+        self._ui(estado=EstadoNucleo.RAZONANDO.value)  # esperando al modelo de IA
         try:
-            self.conversador.responder(
+            total = self.conversador.responder(
                 texto,
                 al_texto=lambda t: self._ui(respuesta_parcial=t),
                 al_frase=al_frase,
@@ -237,6 +312,9 @@ class Jarvis:
                 al_resultados=lambda res: self._ui(resultados=[{"nombre": os.path.basename(p), "ruta": p} for p in res]),
             )
             self._ui(respuesta_fin=True)
+            if not estado["empezo"] and not (total or "").strip():
+                # El modelo no dijo nada útil (por ejemplo, solo escribió una acción inventada entre corchetes).
+                self._avisar("No estoy seguro de haberte entendido. ¿Me lo dices de otra forma?", "pensando")
             self._avisos_cambiaron()
         except ErrorGemini as e:
             otro = self._conversador("ollama")
@@ -245,6 +323,7 @@ class Jarvis:
                 print(f"[jarvis] Gemini falló ({e.mensaje}); respondo con Ollama.")
                 self.conversador = otro
                 return self._conversar(texto)
+            self._ui(error=True)
             self._avisar(e.mensaje, e.cara)
         except anthropic.AuthenticationError:
             self._avisar("Mi clave de Claude no es válida. Revísala en Ajustes.", "triste")
@@ -259,6 +338,7 @@ class Jarvis:
             self._avisar(msg + " Las órdenes del computador siguen funcionando.", "triste")
         except Exception as e:
             print(f"[jarvis] Error con Claude: {e}")
+            self._ui(error=True)
             self._avisar("Algo salió mal al pensar la respuesta.", "triste")
         self._despues(self._al_terminar_de_hablar)
 
@@ -352,6 +432,9 @@ class Jarvis:
             self.hablante.decir(msg)
             self.hablante.despues(lambda: self._ui(estado="esperando"))
             return
+        if self.oyente.ultima_transcripcion is not None:
+            self._reconocimiento = (self.oyente.ultima_transcripcion,)
+            self.oyente.ultima_transcripcion = None
         self.ejecutar(texto)
 
     def _muestra_de_voz(self, huella):
@@ -442,9 +525,9 @@ class Jarvis:
             self.ajustes = ajustes.guardar({"codigo_celular": celular.nuevo_codigo()})
         if self.celular is None:
             self.celular = celular.Servidor(
-                self.responder_celular,
-                lambda: {**self._estado_ui, "vigilando": self.vigilante.activa},
-                self.ajustes["codigo_celular"])
+                self.responder_celular, self.estado_celular, self.ajustes["codigo_celular"],
+                detener=lambda: {"respuesta": self.detener_todo(hablar=False)},
+                panel=self.panel_celular)
         if not self.celular.iniciar():
             self.celular = None
             return "No pude abrir la conexión para el celular. ¿Otro programa usa el puerto?"
@@ -535,6 +618,7 @@ class Jarvis:
                     if self.ajustes.get("proveedor") != "auto" or conv is otro or not otro.disponible():
                         raise
                     texto = escribir(otro)
+                tareas.comprobar()  # si lo detuviste mientras escribía, no se guarda nada
                 if not texto.strip():
                     raise RuntimeError("la IA no devolvió texto")
                 t, cuerpo = redactar.separar_titulo(texto, titulo or tema[:60].capitalize())
@@ -549,7 +633,7 @@ class Jarvis:
                 print(f"[jarvis] Error escribiendo el documento: {e}")
                 self._anunciar("No pude escribir el documento. Inténtalo otra vez en un momento.", "triste")
 
-        threading.Thread(target=trabajo, daemon=True, name="escritor").start()
+        self.nucleo.tareas.lanzar(f"Escribir documento: {tema[:80]}", trabajo)
         lento = isinstance(conv, ConversadorOllama)
         return Respuesta(f"Listo, ya estoy escribiendo tu documento sobre {tema}. "
                          + ("Sin internet tardo uno o dos minutos; " if lento else "")
@@ -781,6 +865,20 @@ class Api:
     def callar(self):
         self._j.hablante.callar()
 
+    # ---------- Jarvis 2.0: núcleo ----------
+    def detener_todo(self):
+        """Botón de emergencia de la ventana."""
+        return self._j.detener_todo(hablar=False)
+
+    def operaciones(self):
+        return self._j.nucleo.resumen()
+
+    def cancelar_tarea(self, id_):
+        return self._j.nucleo.tareas.cancelar(id_)
+
+    def tiempos(self):
+        return tiempos.resumen()
+
     # ---------- mantener presionado para hablar ----------
     def hablar_presionado(self):
         self._j._alarma_activa = None
@@ -870,7 +968,19 @@ class Api:
         if j.celular and j.celular.activo:
             datos["celular_direccion"] = j.celular.direccion
             datos["celular_qr"] = celular.qr_svg(j.celular.enlace())
+            from jarvis import remoto
+            fuera = remoto.estado()
+            enlace = remoto.enlace(j.celular.codigo, fuera)
+            datos["fuera"] = {**fuera, "direccion": enlace.split("#", 1)[0],
+                              "qr": celular.qr_svg(enlace) if enlace else ""}
         return datos
+
+    def activar_fuera_de_casa(self):
+        """Botón de Ajustes: publica Jarvis con candado dentro de tu red de Tailscale (nunca en internet)."""
+        from jarvis import remoto
+        ok, msg = remoto.activar_https()
+        seguridad.registrar("celular_fuera_de_casa", f"{ok} {msg[:80]}")
+        return {"ok": ok, "mensaje": msg, "ajustes": self.leer_ajustes()}
 
     def guardar_ajustes(self, cambios):
         cambios = dict(cambios or {})

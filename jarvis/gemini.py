@@ -5,12 +5,14 @@ herramientas que Claude: abrir archivos, recordatorios, control del PC, document
 """
 import json
 import re
+import time
 import urllib.error
 import urllib.request
 
 from . import ajustes, config, internet
 from .comandos import Respuesta
-from .ia import EXPRESIONES, HERRAMIENTAS, SISTEMA, Conversador
+from .ia import EXPRESIONES, HERRAMIENTAS, SISTEMA, Conversador, corchete_abierto, limpiar_dicho
+from .nucleo import tareas, tiempos
 
 URL = "https://generativelanguage.googleapis.com/v1beta/models/{modelo}:{metodo}"
 
@@ -121,7 +123,7 @@ class Frases:
                 self.etiqueta = True
             else:
                 return
-        while True:
+        while not corchete_abierto(self.pendiente):  # espera a que cierre «[...]» para poder quitarlo
             m = next((x for x in re.finditer(r"[.!?…:;\n](\s|$)", self.pendiente)
                       if x.end() >= 12 or x.group(0).startswith("\n")), None)
             if not m:
@@ -131,10 +133,11 @@ class Frases:
 
     def _decir(self, frase):
         frase = re.sub(r"[*_#`]+", "", frase)  # por si escribe markdown
-        if frase.strip():
-            self.dicho += frase
-            self.al_frase(frase.strip())
-            self.al_texto(self.previo + self.dicho)
+        frase = limpiar_dicho(frase)           # ni acciones inventadas entre corchetes
+        if frase:
+            self.dicho += frase + " "
+            self.al_frase(frase)
+            self.al_texto(self.previo + self.dicho.rstrip())
 
     def terminar(self):
         if self.pendiente.strip():
@@ -164,6 +167,7 @@ class ConversadorGemini(Conversador):
         partes, fin = [], ""
         with self._peticion("streamGenerateContent", self._cuerpo(sistema)) as r:
             for linea in r:
+                tareas.comprobar()  # si lo cancelaste, deja de escribir aquí mismo
                 linea = linea.decode("utf-8").strip()
                 if not linea.startswith("data:"):
                     continue
@@ -183,7 +187,10 @@ class ConversadorGemini(Conversador):
     def _conversar(self, al_texto, al_frase, al_expresion, al_resultados):
         total = ""
         for _ in range(6):  # como mucho 6 rondas de herramientas
+            t0 = time.monotonic()
             partes, fin, dicho = self._ronda(None, al_texto, al_frase, al_expresion, total)
+            tiempos.sumar("seleccion" if any("functionCall" in p for p in partes) else "respuesta",
+                          time.monotonic() - t0)
             total += dicho
             if fin in ("SAFETY", "PROHIBITED_CONTENT", "bloqueado"):
                 return total or "Prefiero no responder a eso."
@@ -196,10 +203,7 @@ class ConversadorGemini(Conversador):
             respuestas = []
             for ll in llamadas:
                 try:
-                    r = self._ejecutar(ll.get("name", ""), ll.get("args") or {})
-                    if r.resultados:
-                        al_resultados(r.resultados)
-                    resultado = self._texto_resultado(r)
+                    resultado, _ = self._usar(ll.get("name", ""), ll.get("args") or {}, al_resultados)
                 except Exception as e:
                     resultado = f"Error: {e}"
                 respuestas.append({"functionResponse": {"name": ll.get("name", ""), "response": {"resultado": resultado}}})
