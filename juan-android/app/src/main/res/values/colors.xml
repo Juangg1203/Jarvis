@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="fondo">#0A0612</color>
+    <color name="fondo_panel">#1A1029</color>
+    <color name="borde">#3B2463</color>
+    <color name="violeta">#8B5CF6</color>
+    <color name="violeta_claro">#C4B5FD</color>
+    <color name="dorado">#F5B342</color>
+    <color name="naranja">#FF8A3D</color>
+    <color name="texto">#F3EEFF</color>
+    <color name="texto_suave">#A79BC2</color>
+</resources>
