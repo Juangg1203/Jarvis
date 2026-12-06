@@ -15,7 +15,8 @@ android {
         targetSdk = 34
         versionCode = (System.getenv("JUAN_VERSION_CODE") ?: "1").toInt()
         versionName = "1.0"
-        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+        // El Honor 8X (y casi todos los celulares desde 2017) son de 64 bits.
+        ndk { abiFilters += listOf("arm64-v8a") }
     }
 
     signingConfigs {
@@ -45,7 +46,6 @@ android {
     }
     kotlin { compilerOptions { jvmTarget.set(JvmTarget.JVM_17) } }
 
-    androidResources { noCompress += listOf("mdl", "fst", "conf", "int", "mat", "carpa") }
     lint { abortOnError = false; checkReleaseBuilds = false }
 }
 
